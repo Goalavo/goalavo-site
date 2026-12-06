@@ -552,7 +552,7 @@
       state.news = [];
     }
     if (!current()) return;
-    view.innerHTML = (state.error ? `<p class="banner">${esc(state.error)}</p>` : "") + (state.news.length ? state.news.map((article, index) => {
+    view.innerHTML = (state.error ? `<p class="banner">${esc(state.error)}</p>` : "") + (state.news.length ? `<div class="feed">${state.news.map((article, index) => {
       const source = article.sources?.[0]?.handle ? "@" + article.sources[0].handle : article.publisher || "Goalavo";
       const excerpt = String(article.body || "").replace(/\s+/g, " ").slice(0, 160);
       return `<button class="story" type="button" data-news="${index}">
@@ -561,7 +561,7 @@
         <span class="muted">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
         <span class="muted">${esc(source)} · ${esc(ago(article.publishedAt))}</span>
       </button>`;
-    }).join("") : '<p class="empty">Keine Nachrichten.</p>');
+    }).join("")}</div>` : '<p class="empty">Keine Nachrichten.</p>');
   }
   function renderArticle() {
     const article = state.article;

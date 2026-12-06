@@ -60,13 +60,15 @@ footer p { margin: 0 0 8px; }
   background: color-mix(in srgb, var(--paper) 94%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid transparent;
+  padding-inline: clamp(16px, 2.2vw, 40px);
 }
 .goalavo .bar {
-  width: min(760px, calc(100% - 28px));
+  width: 100%;
+  max-width: none;
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 auto;
+  margin: 0;
   padding: 12px 0;
 }
 .goalavo .mark {
@@ -104,7 +106,38 @@ footer p { margin: 0 0 8px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.goalavo main { width: min(760px, calc(100% - 28px)); padding-top: 14px; min-width: 0; max-width: 100%; }
+.goalavo main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 18px clamp(16px, 2.2vw, 40px) 36px;
+  min-width: 0;
+}
+.goalavo footer {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 20px clamp(16px, 2.2vw, 40px) 40px;
+}
+.goalavo #board,
+.goalavo .feed {
+  --board-gap: 14px;
+  display: grid;
+  gap: var(--board-gap);
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(440px, calc((100% - 2 * var(--board-gap)) / 3))), 1fr));
+}
+.goalavo #board .league,
+.goalavo .feed .story { margin: 0; }
+.goalavo .feed { align-items: stretch; }
+.goalavo .feed .story { height: 100%; }
+.goalavo #board > .empty,
+.goalavo .feed > .empty { grid-column: 1 / -1; }
+.goalavo main:has(> .scoreboard) > *,
+.goalavo main:has(> .article) > * {
+  width: min(1080px, 100%);
+  margin-inline: auto;
+}
 .goalavo .toolbar { display: grid; gap: 10px; margin-bottom: 14px; }
 .goalavo .days { display: flex; gap: 8px; align-items: center; }
 .goalavo .days .strip { display: flex; gap: 6px; overflow-x: auto; flex: 1; scrollbar-width: none; }
@@ -414,6 +447,10 @@ footer p { margin: 0 0 8px; }
   border: 1px solid var(--line);
   background: var(--card);
   font-size: 14px;
+}
+@media (min-width: 900px) {
+  .goalavo .days .strip { overflow: visible; }
+  .goalavo .days .strip button { flex: 1; }
 }
 @media (max-width: 720px) {
   .goalavo .bar { flex-wrap: wrap; padding: 10px 0; }
