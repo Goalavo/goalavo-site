@@ -3,38 +3,88 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Goalavo</title>
-  <meta name="description" content="Goalavo zeigt Spiele, Nachrichten und beantwortet Fragen zum Fußball.">
+  <title>Goalavo · Dein Fußball</title>
+  <meta name="description" content="Spielstände, Tabellen und Nachrichten. Goalavo AI beantwortet Fragen aus den Spieldaten.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
-  <header>
+<body class="home">
+  <header class="bar">
     <a class="mark" href="/">GOALAVO</a>
     <nav>
-      <a href="/datenschutz/">Datenschutz</a>
+      <a href="#app">App</a>
+      <a href="#tarife">Tarife</a>
       <a href="/impressum/">Impressum</a>
+      <a href="/datenschutz/">Datenschutz</a>
       <a href="/agb/">AGB</a>
     </nav>
   </header>
+
   <main>
-    <h1>Dein Fußball.</h1>
-    <p class="lead">Spiele, Ergebnisse, Nachrichten und eine KI, die zuerst in den eigenen Daten nachsieht.</p>
-    <div class="grid">
-      <div class="card"><strong>Spiele</strong><span>Spielpläne, Ergebnisse und der Live-Stand der Ligen in der App.</span></div>
-      <div class="card"><strong>Nachrichten</strong><span>Meldungen aus den angebundenen Quellen, keine Gerüchte als Tatsache.</span></div>
-      <div class="card"><strong>Fragen</strong><span>Eine Frage aus den Daten kostet einen Credit. Netz und X kosten drei.</span></div>
-    </div>
-    <h2>Tarife</h2>
-    <div class="prices">
-      <div class="price"><strong>Free</strong><span>0 €. 12 Credits im Monat, mit Werbung.</span></div>
-      <div class="price"><strong>Pro</strong><span>6,99 € im Monat oder 69,99 € im Jahr. 75 Credits, werbefrei.</span></div>
-      <div class="price"><strong>Elite</strong><span>11,99 € im Monat oder 119,99 € im Jahr. 150 Credits, werbefrei.</span></div>
-      <div class="price"><strong>Credits nachkaufen</strong><span>15 für 2,49 €, 40 für 4,99 €, 100 für 10,99 €. Einmalig, bis sie verbraucht sind.</span></div>
-    </div>
-    <p>Die Android-App wird über Google Play angeboten. Zahlung, Kündigung und Widerruf laufen über den Store. Es gilt die <a href="/agb/">AGB</a>.</p>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Android · Fußball</p>
+        <h1>Dein Fußball.</h1>
+        <p class="lead">Spielstände, Tabellen und die Meldung dazu. An einem Ort. Wenn ein Name oder eine Zahl unklar ist, fragst du in der App nach.</p>
+        <ul class="facts">
+          <li>Spielstand, während die Partie läuft</li>
+          <li>Keine Übertragung, keine Wetten</li>
+          <li>KI antwortet zuerst aus den eigenen Daten</li>
+        </ul>
+      </div>
+      <div class="board" aria-hidden="true">
+        <p class="board-kicker">Beispiel · nicht live</p>
+        <p class="board-league">Spieltag</p>
+        <div class="scoreline"><span>Heim</span><strong>2 : 1</strong><span>Gast</span></div>
+        <p class="minute">67. Minute</p>
+        <div class="board-row"><span>Tabelle</span><span>3.</span></div>
+        <div class="board-row"><span>Schüsse</span><span>11 – 7</span></div>
+        <div class="ask">Frage an Goalavo AI</div>
+      </div>
+    </section>
+
+    <section id="app">
+      <h2>Was in der App liegt</h2>
+      <div class="grid">
+        <article class="card"><strong>Spiele</strong><span>Spielplan, Ergebnis und der Stand, solange gespielt wird. Eine Übertragung der Partie gibt es nicht.</span></article>
+        <article class="card"><strong>Tabellen</strong><span>Platz, Form und die Zahlen zur Partie. Favoriten liegen oben, der restliche Spieltag nicht in einer endlosen Liste.</span></article>
+        <article class="card"><strong>Nachrichten</strong><span>Meldungen aus den angebundenen Quellen. Eine Meldung bleibt bei dem Spiel, zu dem sie gehört.</span></article>
+        <article class="card"><strong>Goalavo AI</strong><span>Eine Frage aus den Daten kostet einen Credit. Nur wenn dort nichts steht, sucht die KI im Netz und auf X. Das kostet drei Credits.</span></article>
+      </div>
+    </section>
+
+    <section id="tarife">
+      <h2>Tarife</h2>
+      <p class="section-lead">Zahlung, Kündigung und Widerruf laufen über Google Play. Es gilt die <a href="/agb/">AGB</a>.</p>
+      <div class="plans">
+        <article class="plan">
+          <h3>Free</h3>
+          <p class="amount">0 €</p>
+          <p>12 Credits im Monat. Mit Werbung.</p>
+        </article>
+        <article class="plan featured">
+          <h3>Pro</h3>
+          <p class="amount">6,99 €</p>
+          <p>im Monat, oder 69,99 € im Jahr. 75 Credits. Werbefrei.</p>
+        </article>
+        <article class="plan">
+          <h3>Elite</h3>
+          <p class="amount">11,99 €</p>
+          <p>im Monat, oder 119,99 € im Jahr. 150 Credits. Werbefrei.</p>
+        </article>
+      </div>
+      <p class="packs">Credits nachkaufen: 15 für 2,49 €, 40 für 4,99 €, 100 für 10,99 €. Einmalig, sie bleiben bis sie verbraucht sind.</p>
+    </section>
+
+    <section class="note">
+      <h2>Zum Start</h2>
+      <p>Die App ist für Android. Sie läuft zuerst im geschlossenen Test und ist noch nicht öffentlich im Play Store. Quoten stehen nur zur Einordnung. Goalavo nimmt keine Wetten an. Spielstände und Antworten können sich ändern oder falsch sein.</p>
+    </section>
   </main>
+
   <footer>
-    Peter Rost, Föhrichstr. 24, 70469 Stuttgart · <a href="mailto:goalavoofficial@gmail.com">goalavoofficial@gmail.com</a>
+    <p>Peter Rost, Föhrichstr. 24, 70469 Stuttgart · <a href="mailto:goalavoofficial@gmail.com">goalavoofficial@gmail.com</a></p>
+    <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a> · <a href="/konto-loeschen/">Konto löschen</a></p>
   </footer>
 </body>
 </html>
