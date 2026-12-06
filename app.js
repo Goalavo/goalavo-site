@@ -5,6 +5,7 @@
   let timer = 0;
   let viewRevision = 0;
   let refreshingRevision = -1;
+  let navigationMarkup = "";
   const token = {};
   window.__goalavoToken = token;
   const current = () => window.__goalavoToken === token;
@@ -24,7 +25,10 @@
     ? "https://goalavo-api.onrender.com"
     : "";
 
-  const tabs = [["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
+  const tabs = [["home", "Home"], ["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
+  const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
+  const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
+  const playStore = "https://play.google.com/store/apps/details?id=com.goalavo.app";
   const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
   const settingsKey = "goalavo-web-settings";
   const xHost = "https://platform.twitter.com";
@@ -125,7 +129,39 @@
     overview: null,
     error: "",
     asking: false,
+    accountRequest: null,
+    favoriteRequest: null,
+    lastList: "",
+    favoriteLimit: 18,
   };
+
+  function routePath(tab, fields = {}) {
+    const query = new URLSearchParams(Object.entries(fields).filter(([, value]) => value != null && value !== ""));
+    return "/" + tab + "/" + (query.size ? "?" + query : "");
+  }
+  function navigate(tab, fields, replace = false) {
+    const path = routePath(tab, fields);
+    if (location.pathname + location.search !== path) {
+      history[replace ? "replaceState" : "pushState"](null, "", path);
+    }
+    return showRoute();
+  }
+  function dateFromKey(key) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key || "")) return null;
+    const [year, month, day] = key.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return dayKey(date) === key ? date : null;
+  }
+  function providerId(value) {
+    return /^(?:(?:api-football|goalise|sportradar):)?([1-9]\d{0,14})$/.exec(value ?? "")?.[1];
+  }
+  function leagueId(value) {
+    return /^api-football-league-[1-9]\d{0,14}$/.test(value ?? "") ? value : null;
+  }
+  function fixturePath(match, panel = "verlauf") {
+    const kickoff = String(match.kickoff ?? "").slice(0, 10);
+    return routePath("spiel", { id: match.id, datum: dateFromKey(kickoff) ? kickoff : dayKey(state.date), ansicht: panel === "verlauf" ? "" : panel });
+  }
 
   function readSession() {
     try { return JSON.parse(localStorage.getItem("goalavo-session") || "null"); }
@@ -219,9 +255,41 @@
 
   function saveSession(session) {
     state.session = session;
+    state.overview = null;
+    state.accountRequest = null;
     if (session) localStorage.setItem("goalavo-session", JSON.stringify(session));
     else localStorage.removeItem("goalavo-session");
     drawChrome();
+  }
+  function loadAccount() {
+    const token = state.session?.token;
+    if (!token) return Promise.resolve();
+    if (state.accountRequest?.token === token) return state.accountRequest.promise;
+    const pending = { token };
+    state.accountRequest = pending;
+    pending.promise = Promise.allSettled([
+      call("/v1/account/profile", {}, token),
+      call("/v1/account/overview", {}, token),
+    ]).then(([profile, overview]) => {
+      if (!current() || state.session?.token !== token || state.accountRequest !== pending) return;
+      if (profile.status === "fulfilled" && profile.value?.id) {
+        state.session.profile = profile.value;
+        try { localStorage.setItem("goalavo-session", JSON.stringify(state.session)); } catch {}
+      }
+      if (overview.status === "fulfilled") state.overview = overview.value;
+      drawChrome();
+    }).finally(() => {
+      if (state.accountRequest === pending) state.accountRequest = null;
+    });
+    return pending.promise;
+  }
+  function favoriteTeams() {
+    return [...new Set((state.session?.profile?.preferences?.favoriteClubs || []).map(providerId).filter(Boolean))];
+  }
+  function clubLink(id, name, className = "") {
+    const valid = providerId(id);
+    if (!valid) return esc(name);
+    return `<a class="${className}" data-route href="${esc(routePath("verein", { id: "api-football:" + valid }))}">${esc(name)}</a>`;
   }
   function kickoff(match) {
     const time = new Date(match.kickoff);
@@ -241,15 +309,28 @@
   }
   function drawChrome() {
     const liveCount = state.tab === "live" ? state.matches.filter((match) => liveStates.has(match.status)).length : 0;
-    tabBar.innerHTML = tabs.map(([id, label]) => {
+    const activeTab = state.tab === "spiel" ? "spiele" : state.tab;
+    const markup = tabs.map(([id, label]) => {
       const extra = id === "live" && liveCount ? `<em>${liveCount}</em>` : "";
-      return `<button type="button" data-tab="${id}" ${state.tab === id ? 'aria-current="page"' : ""}>${label}${extra}</button>`;
+      return `<a href="${routePath(id)}" data-route ${activeTab === id ? 'aria-current="page"' : ""}>${label}${extra}</a>`;
     }).join("");
+    if (markup !== navigationMarkup) {
+      tabBar.innerHTML = markup;
+      navigationMarkup = markup;
+    }
     const account = document.querySelector("#account");
-    if (account) account.textContent = state.session?.profile?.displayName || "Konto";
+    if (state.tab === "profil") account?.setAttribute("aria-current", "page");
+    else account?.removeAttribute("aria-current");
     const settingsButton = document.querySelector("#settings");
     if (state.tab === "einstellungen") settingsButton?.setAttribute("aria-current", "page");
     else settingsButton?.removeAttribute("aria-current");
+    const creditLink = document.querySelector("#credits");
+    if (creditLink) {
+      const count = state.overview?.credits?.remaining;
+      creditLink.textContent = state.session && Number.isFinite(count) ? `${count.toLocaleString("de-DE")} Credits` : "Credits";
+      if (state.tab === "tarife") creditLink.setAttribute("aria-current", "page");
+      else creditLink.removeAttribute("aria-current");
+    }
   }
 
   function groupsOf(matches) {
@@ -294,13 +375,13 @@
   }
   function fixture(match) {
     const live = liveStates.has(match.status);
-    return `<button class="fixture" type="button" data-id="${esc(match.id)}">
+    return `<a class="fixture" data-route href="${esc(fixturePath(match))}">
       <span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</span>
       <span class="sides">
         <span class="side">${crest(match.homeLogo, match.home)}<span>${esc(match.home)}</span>${scoreCell(match, 0)}</span>
         <span class="side">${crest(match.awayLogo, match.away)}<span>${esc(match.away)}</span>${scoreCell(match, 1)}</span>
       </span>
-    </button>`;
+    </a>`;
   }
   function renderBoard() {
     const hostBoard = document.querySelector("#board");
@@ -315,12 +396,15 @@
     hostBoard.innerHTML = groups.length ? groups.map((group) => {
       const open = expanded(group);
       return `<section class="league">
+        <div class="league-controls">
         <button class="league-head" type="button" data-league="${esc(group.key)}" aria-expanded="${open}">
           ${crest(group.logo, group.name)}
           <span><strong>${esc(group.name)}</strong><small>${esc(countryLabel(group.country))}</small></span>
           <span class="count">${group.games.length}</span>
           <span class="chev">${open ? "–" : "+"}</span>
         </button>
+        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">Tabelle</a>` : ""}
+        </div>
         ${open ? group.games.map(fixture).join("") : ""}
       </section>`;
     }).join("") : `<p class="empty">${state.filter ? "Kein Spiel passt zu der Suche." : state.tab === "live" ? "Gerade läuft kein Spiel." : "Für diesen Tag liegen keine Spiele vor."}</p>`;
@@ -385,6 +469,47 @@
     listShell();
   }
 
+  async function showHome() {
+    const revision = ++viewRevision;
+    view.innerHTML = '<section class="page-section"><h1>Meine Mannschaften</h1><p role="status">Favoriten werden geladen.</p></section>';
+    if (!state.session?.token) {
+      view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1><p>Melde dich an, um deine Mannschaften und ihre Spiele zu sehen.</p><a class="primary" data-route href="/profil/">Anmelden</a></section>`;
+      return;
+    }
+    await loadAccount();
+    if (!activeView(revision)) return;
+    const favorites = favoriteTeams();
+    if (!favorites.length) {
+      view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1><p>Markiere über die Suche einen Verein als Favoriten.</p><a class="primary" data-route href="/suche/">Vereine suchen</a></section>`;
+      return;
+    }
+    const matchError = { message: "" };
+    const games = await loadDay(new Date()).catch((error) => { matchError.message = error.message; return []; });
+    if (!activeView(revision)) return;
+    for (const match of games) {
+      const home = providerId(match.homeId), away = providerId(match.awayId);
+      if (home && match.home) state.clubNames.set(home, match.home);
+      if (away && match.away) state.clubNames.set(away, match.away);
+    }
+    const clubs = favorites.slice(0, state.favoriteLimit);
+    await Promise.allSettled(clubs.filter(id => !state.clubNames.has(id)).map(async id => {
+      const { data } = await call("/v1/live/sportradar/profiles/club/" + id, {}, null);
+      if (data?.name) state.clubNames.set(id, data.name);
+    }));
+    if (!activeView(revision)) return;
+    const ids = new Set(favorites);
+    const matches = games.filter(game => ids.has(providerId(game.homeId)) || ids.has(providerId(game.awayId)));
+    state.matches = games;
+    view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1>
+      <div class="favorite-list">${clubs.map(id => clubLink(id, state.clubNames.get(id) || "Verein " + id, "favorite-link")).join("")}</div>
+      ${clubs.length < favorites.length ? '<button class="text" type="button" data-more-favorites>Weitere Mannschaften anzeigen</button>' : ""}
+      <h2>Spiele heute</h2>
+      ${matchError.message ? `<p class="banner" role="alert">${esc(matchError.message)}</p>` : matches.length ?
+        `<div class="home-fixtures">${matches.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff))).map(fixture).join("")}</div>` :
+        '<p>Heute spielen deine gespeicherten Mannschaften nicht.</p>'}
+    </section>`;
+  }
+
   function standingGroups(data) {
     if (!Array.isArray(data) || !data.length) return [];
     return Array.isArray(data[0]) ? data.filter((group) => group.length) : [data];
@@ -397,24 +522,58 @@
     const right = String(club || "").toLowerCase();
     return left && right && (left === right || left.includes(right) || right.includes(left));
   }
-  function tableHtml(groups) {
-    if (!groups.length) return '<p class="empty">Keine Tabelle zu diesem Spiel.</p>';
-    return groups.map((rows) => `
+  const rankStyles = [
+    [/conference league/i, "conference", "Conference League"],
+    [/europa league.*(?:qualif|play.?off)/i, "qualify", "Europa-League-Qualifikation"],
+    [/europa league/i, "europa", "Europa League"],
+    [/champions league.*(?:qualif|play.?off)/i, "qualify", "Champions-League-Qualifikation"],
+    [/champions league/i, "champions", "Champions League"],
+    [/relegation.*play.?off|abstiegsrelegation/i, "playout", "Abstiegsrelegation"],
+    [/relegation round|relegation group|abstiegsrunde|play.?out/i, "playout", "Abstiegsrunde"],
+    [/relegation|abstieg/i, "relegation", "Abstieg"],
+    [/promotion.*play.?off|aufstiegsrelegation/i, "qualify", "Aufstiegs-Playoffs"],
+    [/promotion|aufstieg/i, "promotion", "Aufstieg"],
+    [/championship round|championship group|meistergruppe|meisterrunde|championship play.?off/i, "promotion", "Meisterrunde"],
+  ];
+  function rankMarker(row, rows, competition) {
+    const description = String(row.description || "").trim();
+    if (/^qualifying$/i.test(description)) {
+      if (competition === "api-football-league-78" && row.rank === 6 && /europa league/i.test(rows.find(entry => entry.rank === 5)?.description || "")) {
+        return ["conference", "Conference League"];
+      }
+      if (competition === "api-football-league-61" && row.rank === 4 && /champions league/i.test(rows.find(entry => entry.rank === 3)?.description || "")) {
+        return ["qualify", "Champions-League-Qualifikation"];
+      }
+    }
+    return rankStyles.find(([pattern]) => pattern.test(description))?.slice(1);
+  }
+  function tableHtml(groups, competition = state.match?.competition) {
+    if (!groups.length) return '<p class="empty">Für diese Auswahl ist keine Tabelle verfügbar.</p>';
+    return groups.map((rows) => {
+      const markers = rows.map(row => rankMarker(row, rows, competition));
+      const legend = [...new Map(markers.filter(Boolean).map(([style, label]) => [label, style]))];
+      return `
       <h2>${esc(rows[0]?.group || "Tabelle")}</h2>
       <div class="table-wrap"><table>
         <thead><tr><th>#</th><th>Verein</th><th>Sp</th><th class="hide-sm">S</th><th class="hide-sm">U</th><th class="hide-sm">N</th><th>Diff</th><th>Pkt</th><th>Form</th></tr></thead>
-        <tbody>${rows.map((row) => `<tr class="${sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
-          <td>${esc(row.rank)}</td>
-          <td><span class="team-cell">${crest(row.logo, row.name)}<span>${esc(row.name)}</span></span></td>
-          <td>${esc(row.played)}</td>
-          <td class="hide-sm">${esc(row.wins)}</td>
-          <td class="hide-sm">${esc(row.draws)}</td>
-          <td class="hide-sm">${esc(row.losses)}</td>
-          <td>${esc(row.difference)}</td>
-          <td>${esc(row.points)}</td>
+        <tbody>${rows.map((row, index) => {
+          const marker = markers[index];
+          return `<tr class="${sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
+          <td class="table-rank" ${marker ? `title="${marker[1]}" aria-label="Platz ${esc(row.rank)}, ${marker[1]}"` : ""}>
+            <span class="rank-pill${marker ? " rank-" + marker[0] : ""}">${esc(row.rank)}</span></td>
+          <td><span class="team-cell">${crest(row.logo, row.name)}${clubLink(row.id, row.name)}</span></td>
+          <td>${esc(row.played ?? "–")}</td>
+          <td class="hide-sm">${esc(row.wins ?? "–")}</td>
+          <td class="hide-sm">${esc(row.draws ?? "–")}</td>
+          <td class="hide-sm">${esc(row.losses ?? "–")}</td>
+          <td>${esc(row.difference ?? "–")}</td>
+          <td><strong>${esc(row.points ?? "–")}</strong></td>
           <td>${formHtml(row.form)}</td>
-        </tr>`).join("")}</tbody>
-      </table></div>`).join("");
+        </tr>`;
+        }).join("")}</tbody>
+      </table></div>
+      ${legend.length ? `<ul class="table-legend" aria-label="Platzierungen">${legend.map(([label, style]) => `<li><span class="rank-${style}" aria-hidden="true"></span>${label}</li>`).join("")}</ul>` : ""}`;
+    }).join("");
   }
   function minuteLabel(event) {
     const minute = event.minute ?? "";
@@ -521,18 +680,20 @@
     else if (state.panel === "aufstellung") body = lineupsHtml(data.lineups || []);
     else if (state.panel === "statistik") body = statsHtml(data.statistics || []);
     else body = tableHtml(standingGroups(state.standings?.data));
-    const meta = [data.round || match.round, data.venue, data.referee].filter(Boolean).join(" · ");
+    const meta = [data.round || match.round, data.venue, data.referee, `Spiel-ID ${numericId(match.id)}`].filter(Boolean).join(" · ");
+    const competition = leagueId(match.competition);
+    const back = state.lastList || routePath("spiele", { datum: String(match.kickoff ?? "").slice(0, 10) });
     view.innerHTML = `
-      <button class="back" type="button" id="back">‹ Zurück</button>
-      <p class="muted">${esc(leagueName(match))}${match.competitionInfo?.country ? " · " + esc(countryLabel(match.competitionInfo.country)) : ""}</p>
+      <a class="back" data-route href="${esc(back)}">Zurück</a>
+      <p class="muted">${competition ? `<a data-route href="${routePath("tabelle", { liga: competition })}">${esc(leagueName(match))}</a>` : esc(leagueName(match))}${match.competitionInfo?.country ? " · " + esc(countryLabel(match.competitionInfo.country)) : ""}</p>
       <section class="scoreboard">
-        <div class="club">${crest(match.homeLogo, match.home)}<span>${esc(match.home)}</span></div>
+        <div class="club">${crest(match.homeLogo, match.home)}${clubLink(match.homeId, match.home)}</div>
         <div class="result"><strong>${scoreLine(match)}</strong><small class="${live ? "status live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</small></div>
-        <div class="club">${crest(match.awayLogo, match.away)}<span>${esc(match.away)}</span></div>
+        <div class="club">${crest(match.awayLogo, match.away)}${clubLink(match.awayId, match.away)}</div>
       </section>
       ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
       <div class="panels">
-        ${[["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]].map(([id, label]) => `<button type="button" data-panel="${id}" ${state.panel === id ? 'aria-current="page"' : ""}>${label}</button>`).join("")}
+        ${matchPanels.map(([id, label]) => `<a href="${esc(fixturePath(match, id))}" data-route data-panel="${id}" ${state.panel === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
       </div>
       <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>`;
   }
@@ -549,17 +710,34 @@
     state.error = detail.status === "rejected" ? detail.reason.message : "";
     renderMatch();
   }
-  async function openMatch(id) {
-    const match = state.matches.find((item) => item.id === id);
-    if (!match) return;
+  async function openMatch(id, date, panel) {
     const revision = ++viewRevision;
-    state.match = match;
+    state.match = null;
     state.detail = null;
     state.standings = null;
-    state.panel = "verlauf";
+    state.panel = matchPanels.some(([name]) => name === panel) ? panel : "verlauf";
     state.error = "";
-    view.innerHTML = '<button class="back" type="button" id="back">‹ Zurück</button><p class="empty" role="status">Spiel wird geladen.</p>';
-    await loadMatch(match, revision);
+    const back = state.lastList || routePath("spiele", { datum: date && dayKey(date) });
+    view.innerHTML = `<a class="back" href="${esc(back)}" data-route>Zurück</a><p class="empty" role="status">Spiel wird geladen.</p>`;
+    const requested = providerId(id);
+    if (!requested) return showRouteMessage("Spiel", "Dieser Link enthält keine gültige Spiel-ID.");
+    const selected = date || new Date();
+    state.date = selected;
+    const sameMatch = item => providerId(item.id) === requested;
+    let match = state.matches.find(sameMatch);
+    try {
+      if (!match) match = (await loadDay(selected)).find(sameMatch);
+      if (!match && activeView(revision)) {
+        const nearby = await Promise.allSettled([loadDay(shift(selected, -1)), loadDay(shift(selected, 1))]);
+        match = nearby.flatMap(result => result.status === "fulfilled" ? result.value : []).find(sameMatch);
+      }
+      if (!activeView(revision)) return;
+      if (!match) return showRouteMessage("Spiel " + requested, "Das Spiel wurde für diesen Tag nicht gefunden.", back);
+      state.match = match;
+      await loadMatch(match, revision);
+    } catch (error) {
+      if (activeView(revision)) showRouteMessage("Spiel " + requested, error.message, back);
+    }
   }
 
   function ago(iso) {
@@ -836,6 +1014,175 @@
     return out.slice(-9);
   }
 
+  function showRouteMessage(title, message, back = routePath("spiele")) {
+    view.innerHTML = `<section class="page-section"><a class="back" data-route href="${esc(back)}">Zurück</a>
+      <h1>${esc(title)}</h1><p role="status">${esc(message)}</p></section>`;
+  }
+
+  async function showLeague(value, selected) {
+    const revision = ++viewRevision;
+    const id = leagueId(value);
+    if (!id) return showRouteMessage("Tabelle", "Wähle über die Suche eine Liga aus.", routePath("suche"));
+    view.innerHTML = '<section class="page-section"><h1>Tabelle</h1><p role="status">Die Tabelle wird geladen.</p></section>';
+    const path = "/v1/live/competitions/" + id;
+    try {
+      const { data } = await call(path + "/seasons", {}, null);
+      if (!activeView(revision)) return;
+      const seasons = (Array.isArray(data) ? data : []).filter(entry => Number.isInteger(entry.year));
+      const season = seasons.find(entry => String(entry.year) === selected) || seasons.find(entry => entry.current) || seasons[0];
+      if (!season) return showRouteMessage("Tabelle", "Für diesen Wettbewerb sind keine Saisons verfügbar.", routePath("suche"));
+      if (String(season.year) !== selected) history.replaceState(null, "", routePath("tabelle", { liga: id, saison: season.year }));
+      const { data: standings } = await call(path + "/statistics?season=" + season.year + "&metric=standings", {}, null);
+      if (!activeView(revision)) return;
+      const groups = standingGroups(standings);
+      view.innerHTML = `<section class="page-section league-page"><header class="entity-header">
+        <div><h1>${esc(groups[0]?.[0]?.group || "Tabelle")}</h1><p class="muted">Wettbewerbs-ID ${esc(id.split("-").pop())}</p></div>
+        <label>Saison <select id="table-season" data-competition="${id}">
+          ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
+        </select></label>
+      </header><div class="sheet">${tableHtml(groups, id)}</div></section>`;
+    } catch (error) {
+      if (activeView(revision)) showRouteMessage("Tabelle", error.message, routePath("suche"));
+    }
+  }
+
+  async function showSearch(value) {
+    const revision = ++viewRevision;
+    const query = value.trim().slice(0, 80);
+    if (query.length < 2) {
+      view.innerHTML = '<section class="page-section"><h1>Fußballsuche</h1><p>Gib oben mindestens zwei Zeichen für einen Verein, einen Spieler oder eine Liga ein.</p></section>';
+      document.querySelector("#global-search input")?.focus({ preventScroll: true });
+      return;
+    }
+    const title = `<h1>Fußballsuche</h1><p class="muted">Ergebnisse für „${esc(query)}“</p>`;
+    view.innerHTML = `<section class="page-section">${title}<p role="status">Suche läuft.</p></section>`;
+    try {
+      const { data } = await call("/v1/live/search?type=all&query=" + encodeURIComponent(query), {}, null);
+      if (!activeView(revision)) return;
+      const results = Array.isArray(data) ? data : [];
+      const groups = [["team", "Vereine und Nationalteams", "verein"], ["player", "Spieler", "spieler"], ["league", "Wettbewerbe", "tabelle"]];
+      const content = groups.map(([kind, label, tab]) => {
+        const rows = results.filter(entry => entry.kind === kind).flatMap(entry => {
+          const id = kind === "league" ? leagueId(entry.competition) : providerId(entry.id);
+          if (!id || !entry.name) return [];
+          const fields = kind === "league" ? { liga: id } : { id: (entry.provider || "api-football") + ":" + id };
+          return `<a class="result-row" data-route href="${esc(routePath(tab, fields))}">
+            ${crest(httpsUrl(entry.image)?.href, entry.name)}<span><strong>${esc(entry.name)}</strong>${entry.country ? `<small>${esc(countryLabel(entry.country))}</small>` : ""}</span>
+          </a>`;
+        });
+        return rows.length ? `<section class="result-group"><h2>${label}</h2>${rows.join("")}</section>` : "";
+      }).join("");
+      view.innerHTML = `<section class="page-section">${title}${content || '<p>Keine Vereine, Spieler oder Wettbewerbe gefunden.</p>'}</section>`;
+    } catch (error) {
+      if (activeView(revision)) view.innerHTML = `<section class="page-section">${title}<p role="alert" class="banner">${esc(error.message)}</p></section>`;
+    }
+  }
+
+  async function showEntity(tab, value) {
+    const revision = ++viewRevision;
+    const id = providerId(value);
+    const isClub = tab === "verein";
+    const label = isClub ? "Verein" : "Spieler";
+    if (!id) return showRouteMessage(label, "Dieser Link enthält keine gültige ID.", routePath("suche"));
+    view.innerHTML = `<section class="page-section"><h1>${label}</h1><p role="status">Profil wird geladen.</p></section>`;
+    try {
+      const { data } = await call("/v1/live/sportradar/profiles/" + (isClub ? "club/" : "player/") + id, {}, null);
+      if (!activeView(revision)) return;
+      if (!data?.name) return showRouteMessage(label + " " + id, "Dieses Profil ist gerade nicht verfügbar.", routePath("suche"));
+      const competition = leagueId(data.currentSeason?.competition);
+      let content = "";
+      if (isClub) {
+        state.clubNames.set(id, data.name);
+        const players = Array.isArray(data.players) ? data.players : [];
+        content = `
+          ${data.stadium ? `<p>Stadion · ${esc(data.stadium)}${data.capacity ? ` · ${esc(Number(data.capacity).toLocaleString("de-DE"))} Plätze` : ""}</p>` : ""}
+          ${competition ? `<a class="source-link" data-route href="${esc(routePath("tabelle", { liga: competition, saison: data.currentSeason.year }))}">Zur Tabelle</a>` : ""}
+          ${players.length ? `<section class="result-group"><h2>Kader</h2>${players.map(player => providerId(player.id) ? `<a class="result-row" data-route href="${esc(routePath("spieler", { id: "api-football:" + player.id }))}">${crest(httpsUrl(player.image)?.href, player.name)}<span><strong>${esc(player.name)}</strong>${player.position ? `<small>${esc(player.position)}</small>` : ""}</span></a>` : "").join("")}</section>` : ""}
+        `;
+      } else {
+        const clubs = Array.isArray(data.clubs) ? data.clubs : [];
+        const positions = { goalkeeper: "Tor", defender: "Abwehr", midfielder: "Mittelfeld", attacker: "Angriff", forward: "Angriff" };
+        content = `${data.position ? `<p>${esc(positions[String(data.position).toLowerCase()] || data.position)}</p>` : ""}
+          ${clubs.length ? `<div class="favorite-list">${clubs.map(club => clubLink(club.id, club.name, "favorite-link")).join("")}</div>` : ""}`;
+      }
+      const favorited = favoriteTeams().includes(id);
+      view.innerHTML = `<section class="page-section">
+        <header class="entity-header">${crest(httpsUrl(data.image)?.href, data.name)}
+          <div><h1>${esc(data.name)}</h1><p class="muted">${[data.country && countryLabel(data.country), label + "-ID " + id].filter(Boolean).map(esc).join(" · ")}</p></div>
+          ${isClub && state.session?.token ? `<button class="favorite-button" type="button" data-favorite-team="${id}" aria-pressed="${favorited}">${favorited ? "★ Favorit entfernen" : "☆ Als Favorit speichern"}</button>` : ""}
+        </header>
+        <p id="favorite-status" role="status"></p>${content}
+      </section>`;
+    } catch (error) {
+      if (activeView(revision)) showRouteMessage(label + " " + id, error.message, routePath("suche"));
+    }
+  }
+
+  async function switchFavorite(button) {
+    const session = state.session;
+    const id = providerId(button.dataset.favoriteTeam);
+    if (!session?.token || !id || state.favoriteRequest) return;
+    const revision = viewRevision;
+    const saved = (session.profile?.preferences?.favoriteClubs || []).find(key => providerId(key) === id);
+    const selected = !saved;
+    const request = {};
+    state.favoriteRequest = request;
+    button.disabled = true;
+    try {
+      const profile = await call("/v1/account/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ field: "favoriteClubs", id: saved || "api-football:" + id, selected }),
+      }, session.token);
+      if (!current() || state.session !== session) return;
+      if (profile?.id) {
+        session.profile = profile;
+        state.accountRequest = null;
+        try { localStorage.setItem("goalavo-session", JSON.stringify(session)); } catch {}
+      }
+      if (activeView(revision)) {
+        button.setAttribute("aria-pressed", String(selected));
+        button.textContent = selected ? "★ Favorit entfernen" : "☆ Als Favorit speichern";
+        const status = document.querySelector("#favorite-status");
+        if (status) status.textContent = selected ? "Die Mannschaft erscheint jetzt unter Home." : "Die Mannschaft wurde aus Home entfernt.";
+      } else if (state.tab === "home") void showHome();
+    } catch (error) {
+      const status = activeView(revision) && document.querySelector("#favorite-status");
+      if (status) status.textContent = error.message;
+    } finally {
+      if (state.favoriteRequest === request) state.favoriteRequest = null;
+      if (activeView(revision)) button.disabled = false;
+    }
+  }
+
+  async function showPlans() {
+    const revision = ++viewRevision;
+    view.innerHTML = '<section class="page-section"><h1>Tarife und Credits</h1><p role="status">Tarife werden geladen.</p></section>';
+    if (state.session && !state.overview) await loadAccount();
+    if (!activeView(revision)) return;
+    const remaining = state.overview?.credits?.remaining;
+    const plans = [
+      ["Free", "0 €", "", 12, "Mit Werbung"],
+      ["Pro", "6,99 €", "69,99 € im Jahr", 75, "Werbefrei"],
+      ["Elite", "11,99 €", "119,99 € im Jahr", 150, "Werbefrei"],
+    ];
+    const packs = [[15, "2,49 €"], [40, "4,99 €"], [100, "10,99 €"]];
+    view.innerHTML = `<section class="page-section"><h1>Tarife und Credits</h1>
+      ${Number.isFinite(remaining) ? `<p class="balance"><strong>${remaining.toLocaleString("de-DE")} Credits verfügbar</strong></p>` : ""}
+      ${!state.session ? '<p><a data-route href="/profil/">Anmelden</a>, um deinen Credit-Stand zu sehen.</p>' : ""}
+      <div class="plans-grid">${plans.map(([name, monthly, yearly, credits, ads]) => {
+        const active = name.toLowerCase() === state.session?.profile?.plan;
+        return `<article class="plan-card${active ? " active-plan" : ""}"><h2>${name}</h2>
+          ${active ? '<p class="plan-current">Dein Tarif</p>' : ""}
+          <p class="plan-price">${monthly} <small>pro Monat</small></p>${yearly ? `<p>${yearly}</p>` : ""}
+          <p>${credits} Credits im Monat · ${ads}</p></article>`;
+      }).join("")}</div>
+      <h2>Credits nachkaufen</h2>
+      <div class="plans-grid">${packs.map(([credits, price]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3><p class="plan-price">${price}</p></article>`).join("")}</div>
+      <p>Abos und Credit-Pakete werden über Google Play in der Android-App verwaltet.</p>
+      <a class="primary" href="${playStore}" target="_blank" rel="noopener noreferrer">Goalavo bei Google Play</a>
+    </section>`;
+  }
+
   async function showAccount() {
     const revision = ++viewRevision;
     state.match = null;
@@ -843,17 +1190,17 @@
     drawChrome();
     if (state.session) {
       view.innerHTML = '<p class="empty" role="status">Konto wird geladen.</p>';
-      const overview = await call("/v1/account/overview").catch(() => null);
+      await loadAccount();
       if (!activeView(revision)) return;
-      state.overview = overview;
     }
     const profile = state.session?.profile;
     const credits = state.overview?.credits;
     view.innerHTML = profile ? `<article class="article">
-        <h1>${esc(profile.displayName || "Konto")}</h1>
+        <h1>Mein Profil</h1>
+        <p><strong>${esc(profile.displayName || "Konto")}</strong></p>
         <p>${esc(profile.email || "")}</p>
         <p>Tarif ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} von ${esc(credits.monthly)} Credits übrig` : ""}</p>
-        <p class="muted">Abo und Credit-Pakete laufen in der Android-App über Google Play. Auf der Website kannst du Spiele, News und die KI nutzen.</p>
+        <p><a class="source-link" data-route href="/tarife/">Tarife und Credits</a></p>
         <button class="primary" type="button" id="logout">Abmelden</button>
       </article>` : `<article class="article"><h1>Konto</h1>
         <p class="muted">Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.</p>
@@ -897,14 +1244,55 @@
     view.querySelector("#settings-title")?.focus({ preventScroll: true });
   }
 
-  async function openTab(tab) {
+  async function openArticle(id) {
+    const existing = state.news.find(article => article.id === id);
+    if (existing) {
+      state.article = existing;
+      return renderArticle();
+    }
+    const revision = ++viewRevision;
+    view.innerHTML = '<section class="page-section"><h1>News</h1><p role="status">Artikel wird geladen.</p></section>';
+    try {
+      const { data } = await call("/v1/news?language=de", {}, null);
+      if (!activeView(revision)) return;
+      state.article = (Array.isArray(data) ? data : []).find(article => article.id === id);
+      if (state.article) return renderArticle();
+      showRouteMessage("News", "Diese Meldung ist im aktuellen Feed nicht verfügbar.", routePath("news"));
+    } catch (error) {
+      if (activeView(revision)) showRouteMessage("News", error.message, routePath("news"));
+    }
+  }
+
+  async function showRoute() {
+    const requested = location.pathname.split("/").filter(Boolean)[0];
+    if (!requested) return navigate(settings.start, {}, true);
+    const tab = routes.has(requested) ? requested : "spiele";
+    const query = new URLSearchParams(location.search);
+    const searchForm = document.querySelector("#global-search input");
+    if (searchForm && tab === "suche") searchForm.value = query.get("q") || "";
     state.tab = tab;
     state.error = "";
     state.match = null;
+    state.article = null;
     drawChrome();
-    if (tab === "spiele" || tab === "live") return showMatches();
-    if (tab === "news") return showNews();
+    if (tab === "home") return showHome();
+    if (tab === "spiele" || tab === "live") {
+      state.date = dateFromKey(query.get("datum")) || new Date();
+      return showMatches();
+    }
+    if (tab === "spiel") return openMatch(query.get("id"), dateFromKey(query.get("datum")), query.get("ansicht"));
+    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"));
+    if (tab === "verein" || tab === "spieler") return showEntity(tab, query.get("id"));
+    if (tab === "suche") return showSearch(query.get("q") || "");
+    if (tab === "news") {
+      const category = query.get("kategorie");
+      if (newsCategories.some(([id]) => id === category)) state.newsCategory = category;
+      if (query.get("verein")) state.newsClub = query.get("verein");
+      const article = query.get("artikel");
+      return article ? openArticle(article) : showNews();
+    }
     if (tab === "einstellungen") return showSettings();
+    if (tab === "tarife") return showPlans();
     if (tab === "ai") {
       viewRevision++;
       return renderChat();
@@ -912,8 +1300,7 @@
     return showAccount();
   }
 
-  document.querySelector("#account")?.addEventListener("click", () => openTab("konto"), { signal });
-  document.querySelector("#settings")?.addEventListener("click", () => openTab("einstellungen"), { signal });
+  window.addEventListener("popstate", showRoute, { signal });
   window.addEventListener("message", (event) => {
     if (event.origin !== xHost) return;
     const frame = [...view.querySelectorAll(".x-preview iframe")].find((item) => item.contentWindow === event.source);
@@ -950,29 +1337,47 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
-    const tab = target.closest("[data-tab]");
-    if (tab) return openTab(tab.dataset.tab);
+    const link = target.closest("a[data-route]");
+    if (link && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      const url = new URL(link.href);
+      if (url.origin !== location.origin) return;
+      event.preventDefault();
+      const next = url.pathname + url.search;
+      if (link.dataset.panel && state.match) {
+        history.pushState(null, "", next);
+        state.panel = link.dataset.panel;
+        return renderMatch();
+      }
+      if (url.pathname === "/spiel/" && ["home", "spiele", "live"].includes(state.tab)) state.lastList = location.pathname + location.search;
+      if (next !== location.pathname + location.search) history.pushState(null, "", next);
+      return showRoute();
+    }
+    const favorite = target.closest("[data-favorite-team]");
+    if (favorite) return switchFavorite(favorite);
+    if (target.closest("[data-more-favorites]")) {
+      state.favoriteLimit += 18;
+      return showHome();
+    }
     const preview = target.closest("[data-x-preview]");
     if (preview) return loadXPreview(preview);
     if (target.closest("[data-retry-matches]")) return showMatches();
     const category = target.closest("[data-news-category]");
     if (category) {
-      state.newsCategory = category.dataset.newsCategory;
-      return showNews();
+      return navigate("news", { kategorie: category.dataset.newsCategory });
     }
     if (target.closest("[data-retry-news]")) return showNews();
     const shiftBy = target.closest("[data-shift]");
     if (shiftBy) {
       state.date = shift(state.date, Number(shiftBy.dataset.shift));
       state.filter = "";
-      return showMatches();
+      return navigate("spiele", { datum: dayKey(state.date) });
     }
     const day = target.closest("[data-day]");
     if (day) {
       const [year, month, date] = day.dataset.day.split("-").map(Number);
       state.date = new Date(year, month - 1, date);
       state.filter = "";
-      return showMatches();
+      return navigate("spiele", { datum: dayKey(state.date) });
     }
     const scope = target.closest("[data-scope]");
     if (scope) {
@@ -989,17 +1394,12 @@
       else bag.add(key);
       return renderBoard();
     }
-    const match = target.closest("[data-id]");
-    if (match) return openMatch(match.dataset.id);
     const story = target.closest("[data-news]");
     if (story) {
-      state.article = state.news[Number(story.dataset.news)];
+      const article = state.news[Number(story.dataset.news)];
+      if (article?.id) return navigate("news", { kategorie: state.newsCategory, artikel: article.id });
+      state.article = article;
       return renderArticle();
-    }
-    const panel = target.closest("[data-panel]");
-    if (panel) {
-      state.panel = panel.dataset.panel;
-      return renderMatch();
     }
     const suggest = target.closest("[data-suggest]");
     if (suggest) {
@@ -1009,15 +1409,8 @@
       document.querySelector("#chat-thread")?.scrollIntoView({ block: "nearest" });
       return;
     }
-    if (target.id === "back") {
-      viewRevision++;
-      state.match = null;
-      state.detail = null;
-      state.error = "";
-      return listShell();
-    }
-    if (target.id === "news-back") return showNews();
-    if (target.id === "to-account") return openTab("konto");
+    if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
+    if (target.id === "to-account") return navigate("profil");
     if (target.id === "logout") {
       saveSession(null);
       state.overview = null;
@@ -1033,6 +1426,9 @@
     renderBoard();
   }, { signal });
   document.addEventListener("change", (event) => {
+    if (event.target.id === "table-season") {
+      return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value });
+    }
     const setting = event.target.dataset?.setting;
     if (setting === "start" || ["images", "hideRumors", "autoX"].includes(setting)) {
       settings[setting] = setting === "start" ? event.target.value : event.target.checked;
@@ -1047,7 +1443,7 @@
     }
     if (event.target.id !== "news-club-select") return;
     state.newsClub = event.target.value;
-    return showNews();
+    return navigate("news", { kategorie: "club", verein: state.newsClub });
   }, { signal });
   document.addEventListener("keydown", (event) => {
     if (event.target.id !== "chat-question" || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -1055,6 +1451,11 @@
     event.target.form?.requestSubmit();
   }, { signal });
   document.addEventListener("submit", async (event) => {
+    if (event.target.id === "global-search") {
+      event.preventDefault();
+      const query = String(new FormData(event.target).get("q") || "").trim();
+      return navigate("suche", { q: query });
+    }
     if (event.target.id === "ask") {
       event.preventDefault();
       const question = new FormData(event.target).get("question").toString().trim();
@@ -1074,6 +1475,7 @@
         if (state.session === session) state.chatError = error.message;
       } finally {
         state.asking = false;
+        if (state.session === session) void loadAccount();
         if (current() && state.tab === "ai") {
           renderChat();
           document.querySelector("#chat-question")?.focus({ preventScroll: true });
@@ -1111,7 +1513,7 @@
   timer = setInterval(async () => {
     const revision = viewRevision;
     if (!current() || refreshingRevision === revision) return;
-    if (state.tab !== "live" && state.tab !== "spiele") return;
+    if (!["live", "spiele", "spiel"].includes(state.tab)) return;
     const match = state.match;
     if (match) {
       if (!liveStates.has(match.status) || (!state.detail && !state.error)) return;
@@ -1136,6 +1538,6 @@
     }
   }, 20000);
 
-  drawChrome();
-  openTab(settings.start);
+  void showRoute();
+  if (state.session) void loadAccount();
 })();

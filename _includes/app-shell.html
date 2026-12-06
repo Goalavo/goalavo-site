@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goalavo · Spiele, Live, News</title>
+  <meta name="description" content="Spielstände, Tabellen, Nachrichten und Goalavo AI.">
+  <meta name="theme-color" content="#F3EFE6">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/styles.css?v=20261206m">
+</head>
+<body class="goalavo">
+  <header class="top">
+    <div class="bar">
+      <a class="mark" href="/home/" data-route>Goal<span>avo</span></a>
+      <nav id="tabs" aria-label="Bereiche"></nav>
+      <form class="global-search" id="global-search" action="/suche/" role="search">
+        <input type="search" name="q" minlength="2" maxlength="80" placeholder="Verein, Spieler oder Liga" aria-label="Verein, Spieler oder Liga suchen" required>
+        <button type="submit" class="header-icon" aria-label="Suchen">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4 4"/></svg>
+        </button>
+      </form>
+      <div class="top-actions">
+        <a href="/tarife/" data-route class="credit-link" id="credits">Credits</a>
+        <a href="/profil/" data-route id="account" class="header-icon" aria-label="Mein Profil" title="Mein Profil">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>
+        </a>
+        <a href="/einstellungen/" data-route id="settings" class="header-icon" aria-label="Einstellungen" title="Einstellungen">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.7 2.4 2 .9 2.3-1 2 3.4-1.6 1.8v2.9l1.6 1.8-2 3.4-2.3-1-2 .9L14 21h-4l-.7-2.5-2-.9-2.3 1-2-3.4 1.6-1.8v-2.9L3 8.7l2-3.4 2.3 1 2-.9L10 3Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+  <main id="view"></main>
+  <footer>
+    <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a></p>
+  </footer>
+  <script src="/app.js?v=20261206m"></script>
+</body>
+</html>
