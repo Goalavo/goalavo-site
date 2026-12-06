@@ -94,8 +94,8 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo nav button[aria-current="page"] { background: var(--green); color: #f6f3ec; }
 .goalavo nav em { margin-left: 6px; font-style: normal; font-size: 12px; }
+.goalavo .top-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .goalavo .account {
-  margin-left: auto;
   min-height: 40px;
   padding: 0 14px;
   background: var(--card);
@@ -106,6 +106,7 @@ footer p { margin: 0 0 8px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.goalavo .account[aria-current="page"] { color: var(--card); background: var(--green); border-color: var(--green); }
 .goalavo main {
   width: 100%;
   max-width: none;
@@ -421,22 +422,83 @@ footer p { margin: 0 0 8px; }
 .goalavo .story {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
   width: 100%;
-  text-align: left;
-  padding: 14px 16px;
   margin: 0 0 10px;
+  overflow: hidden;
 }
+.goalavo .story-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+}
+.goalavo .story-open:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.goalavo .story-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 265px;
+  object-fit: cover;
+  background: var(--paper);
+}
+.goalavo .story-copy { display: grid; gap: 7px; padding: 14px 16px; }
 .goalavo .story strong { font-size: 18px; line-height: 1.3; }
 .goalavo .story-excerpt { color: var(--ink); font-size: 16px; }
-.goalavo .story-source { margin-top: auto; padding-top: 4px; color: var(--muted); font-size: 14px; }
+.goalavo .story-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: auto;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.goalavo .story-source a { font-weight: 600; }
 .goalavo .kicker { color: var(--green); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .goalavo .kicker.warn { color: #8a4b12; }
 .goalavo .muted { color: var(--muted); font-size: 13px; }
 .goalavo .article { padding: 18px; }
 .goalavo .article h1 { margin: 8px 0 10px; font-size: 28px; line-height: 1.2; letter-spacing: -0.03em; }
 .goalavo .article p { margin: 0 0 12px; }
+.goalavo .news-article-page, .goalavo .settings-page { width: min(100%, 1060px); margin-inline: auto; }
+.goalavo .news-article { padding: clamp(18px, 3vw, 36px); }
+.goalavo .news-article h1 { font-size: clamp(26px, 3.5vw, 42px); overflow-wrap: anywhere; }
+.goalavo .news-article header > p { font-size: 15px; }
+.goalavo .article-photo { margin: 20px 0; }
+.goalavo .article-image {
+  display: block;
+  width: 100%;
+  max-height: 580px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.goalavo .article-photo figcaption { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.goalavo .article-body { max-width: 76ch; font-size: 17px; line-height: 1.65; }
+.goalavo .article-sources { display: grid; gap: 10px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; }
+.goalavo .article-sources h2, .goalavo .settings-grid h2 { margin: 0; font-size: 20px; }
+.goalavo .source-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.goalavo .source-header, .goalavo .source-label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.goalavo .source-header { justify-content: space-between; }
+.goalavo .source-label strong { overflow-wrap: anywhere; }
+.goalavo .source-mark { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 6px; background: var(--ink); color: var(--card); font-weight: 700; }
+.goalavo .source-link { color: var(--green); font-weight: 600; }
+.goalavo .x-preview-action { padding-left: 0; margin-top: 4px; color: var(--green); text-decoration: underline; }
+.goalavo .x-preview iframe { display: block; width: min(100%, 550px); height: 480px; border: 0; border-radius: 12px; }
+.goalavo .x-preview p { margin: 8px 0; color: var(--muted); }
+.goalavo .settings-page h1 { margin: 0 0 16px; font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.035em; }
+.goalavo .settings-grid { display: grid; gap: 12px; }
+.goalavo .settings-grid section { display: grid; align-content: start; gap: 10px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.goalavo .settings-grid p, .goalavo .settings-status { margin: 0; color: var(--muted); font-size: 15px; }
+.goalavo .settings-status { margin-top: 12px; }
+.goalavo .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.goalavo .setting-row input { flex: 0 0 auto; width: 20px; height: 20px; accent-color: var(--green); }
+.goalavo .setting-row select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 .goalavo .chat-page { width: min(100%, 1440px); margin-inline: auto; }
 .goalavo .chat-header {
   display: flex;

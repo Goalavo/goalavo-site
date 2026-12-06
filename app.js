@@ -26,6 +26,9 @@
 
   const tabs = [["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
   const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
+  const settingsKey = "goalavo-web-settings";
+  const xHost = "https://platform.twitter.com";
+  const postImages = new Map();
   const liveStates = new Set(["1H", "2H", "HT", "ET", "BT", "P", "LIVE", "INT"]);
   const featured = [
     ["Germany", "Bundesliga"],
@@ -97,8 +100,9 @@
   };
 
   const initialSession = readSession();
+  const settings = readSettings();
   const state = {
-    tab: "spiele",
+    tab: settings.start,
     date: new Date(),
     scope: "top",
     cache: new Map(),
@@ -126,6 +130,17 @@
   function readSession() {
     try { return JSON.parse(localStorage.getItem("goalavo-session") || "null"); }
     catch { return null; }
+  }
+  function readSettings() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(settingsKey) || "null"); }
+    catch { saved = null; }
+    return {
+      start: tabs.some(([id]) => id === saved?.start) ? saved.start : "spiele",
+      images: saved?.images !== false,
+      hideRumors: saved?.hideRumors === true,
+      autoX: saved?.autoX === true,
+    };
   }
   function dayKey(date) {
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
@@ -232,6 +247,9 @@
     }).join("");
     const account = document.querySelector("#account");
     if (account) account.textContent = state.session?.profile?.displayName || "Konto";
+    const settingsButton = document.querySelector("#settings");
+    if (state.tab === "einstellungen") settingsButton?.setAttribute("aria-current", "page");
+    else settingsButton?.removeAttribute("aria-current");
   }
 
   function groupsOf(matches) {
@@ -557,20 +575,65 @@
     if (article.rumor) return "Gerücht";
     return article.category === "transfer" ? "Transfer" : "Fußball";
   }
+  function httpsUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password ? url : null;
+    } catch { return null; }
+  }
+  function articleSources(article) {
+    const sources = Array.isArray(article.sources) ? [...article.sources] : [];
+    if (article.originalUrl) sources.push({ url: article.originalUrl, handle: article.publisher });
+    const links = new Map();
+    for (const source of sources) {
+      const url = httpsUrl(source?.url);
+      if (!url) continue;
+      const post = /^(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(url.hostname)
+        ? /^\/([a-z0-9_]{1,15})\/status\/(\d{1,22})\/?$/i.exec(url.pathname) : null;
+      if (post) {
+        const [, handle, id] = post;
+        links.set("x:" + id, { url: `https://x.com/${handle}/status/${id}`, label: "@" + handle, id });
+      } else {
+        links.set(url.href, { url: url.href, label: url.hostname.replace(/^www\./, "") });
+      }
+    }
+    return [...links.values()];
+  }
+  function newsImage(image, className) {
+    const url = httpsUrl(image);
+    return url ? `<img class="${className}" data-news-image src="${esc(url.href)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "";
+  }
+  function articleImage(article, sources = articleSources(article)) {
+    return httpsUrl(article.image)?.href || sources.map(({ id }) => postImages.get(id)).find(Boolean);
+  }
   function renderNews({ clubs = [], message = "", loading = false } = {}) {
     const activeElement = document.activeElement;
     const focus = activeElement?.dataset?.newsCategory;
     const showClubSelect = state.newsCategory === "club" && clubs.length > 1;
     const feed = state.news.map((article, index) => {
-      const source = article.sources?.[0]?.handle ? "@" + article.sources[0].handle : article.publisher || "Goalavo";
+      if (settings.hideRumors && article.rumor) return "";
+      const sources = articleSources(article);
+      const source = sources[0];
+      const time = ago(article.publishedAt);
       const excerpt = String(article.body || "").replace(/\s+/g, " ").slice(0, 160);
-      return `<button class="story" type="button" data-news="${index}">
-        <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
-        <strong>${esc(article.title)}</strong>
-        <span class="story-excerpt">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
-        <span class="story-source">${[source, ago(article.publishedAt)].filter(Boolean).map(esc).join(" · ")}</span>
-      </button>`;
+      return `<article class="story">
+        <button class="story-open" type="button" data-news="${index}">
+          ${settings.images ? newsImage(articleImage(article, sources), "story-image") : ""}
+          <span class="story-copy">
+            <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
+            <strong>${esc(article.title)}</strong>
+            <span class="story-excerpt">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
+          </span>
+        </button>
+        <div class="story-source">
+          ${source
+            ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer"${source.id ? ` aria-label="Originalpost von ${esc(source.label)} auf X öffnen"` : ""}>${source.id ? "X · " : ""}${esc(source.label)}</a>`
+            : `<span>${esc(article.publisher || "Goalavo")}</span>`}
+          ${time ? `<span>${esc(time)}</span>` : ""}
+        </div>
+      </article>`;
     }).join("");
+    if (!feed && state.news.length && settings.hideRumors) message = "In dieser Kategorie sind alle Meldungen als Gerücht markiert.";
     view.innerHTML = `<section class="news-page" aria-labelledby="news-title">
       <header class="news-header">
         <h1 id="news-title">News</h1>
@@ -641,18 +704,74 @@
       renderNews({ clubs });
     }
   }
-  function renderArticle() {
+  function sourceCards(sources) {
+    if (!sources.length) return "";
+    return `<section class="article-sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">${sources.some(source => source.id) ? "Quellen auf X" : "Quellen"}</h2>
+      ${sources.map((source, index) => `<div class="source-card">
+        <div class="source-header">
+          <div class="source-label">${source.id ? '<span aria-hidden="true" class="source-mark">X</span>' : ""}
+            <strong>${esc(source.label)}</strong>
+          </div>
+          <a class="source-link" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${source.id ? "Originalpost öffnen" : "Originalquelle öffnen"}</a>
+        </div>
+        ${source.id ? `<button class="text x-preview-action" type="button" data-x-preview="${source.id}" aria-controls="x-preview-${index}" aria-expanded="false">X-Beitrag laden</button>
+          <div id="x-preview-${index}" class="x-preview" hidden></div>` : ""}
+      </div>`).join("")}
+    </section>`;
+  }
+  function loadXPreview(button) {
+    const id = button.dataset.xPreview;
+    const container = document.getElementById(button.getAttribute("aria-controls"));
+    if (!container || !/^\d{1,22}$/.test(id)) return;
+    const open = button.getAttribute("aria-expanded") === "true";
+    button.setAttribute("aria-expanded", String(!open));
+    button.textContent = open ? "X-Beitrag laden" : "X-Beitrag schließen";
+    container.hidden = open;
+    if (open) {
+      container.replaceChildren();
+      return;
+    }
+    const frame = document.createElement("iframe");
+    frame.title = "Originalbeitrag auf X";
+    frame.referrerPolicy = "no-referrer";
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+    frame.src = xHost + "/embed/Tweet.html?" + new URLSearchParams({ id, lang: "de", dnt: "true", theme: "light", hideThread: "true" });
+    container.replaceChildren(frame);
+  }
+  async function renderArticle() {
     const article = state.article;
     if (!article) return;
+    const revision = ++viewRevision;
     const paragraphs = String(article.body || "").split(/\n{2,}|\n/).filter(Boolean);
-    const sources = (article.sources || []).map((source) => source.url ? `<a href="${esc(source.url)}" rel="noreferrer">${esc(source.handle ? "@" + source.handle : "Quelle")}</a>` : "").filter(Boolean).join(" · ");
-    view.innerHTML = `<button class="back" type="button" id="news-back">‹ Zurück</button>
-      <article class="article">
-        <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
-        <h1>${esc(article.title)}</h1>
-        <p class="muted">${esc(ago(article.publishedAt))}${sources ? " · " + sources : ""}</p>
-        ${paragraphs.map((paragraph) => `<p>${esc(paragraph)}</p>`).join("")}
-      </article>`;
+    const sources = articleSources(article);
+    const image = settings.images ? articleImage(article, sources) : "";
+    view.innerHTML = `<div class="news-article-page">
+      <button class="back" type="button" id="news-back">Zurück zu News</button>
+      <article class="article news-article">
+        <header>
+          <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
+          <h1>${esc(article.title)}</h1>
+          <p class="muted">${[article.publisher || "Goalavo", ago(article.publishedAt)].filter(Boolean).map(esc).join(" · ")}</p>
+        </header>
+        <div id="article-photo">${image ? articlePhoto(image, article.imageCredit) : ""}</div>
+        <div class="article-body">${paragraphs.map((paragraph) => `<p>${esc(paragraph)}</p>`).join("")}</div>
+        ${sourceCards(sources)}
+      </article>
+    </div>`;
+    if (settings.autoX) view.querySelectorAll("[data-x-preview]").forEach(loadXPreview);
+    if (image || !settings.images) return;
+    const source = sources.find((entry) => entry.id && !postImages.has(entry.id));
+    if (!source) return;
+    const { image: fallback } = await call("/v1/news/media/" + source.id, {}, null).catch(() => ({}));
+    const picture = httpsUrl(fallback)?.href;
+    if (fallback !== undefined) postImages.set(source.id, picture || null);
+    const slot = activeView(revision) && document.querySelector("#article-photo");
+    if (slot && picture) slot.innerHTML = articlePhoto(picture, source.label);
+  }
+  function articlePhoto(image, credit) {
+    return `<figure class="article-photo">${newsImage(image, "article-image")}
+      ${credit ? `<figcaption>Bild: ${esc(credit)}</figcaption>` : ""}</figure>`;
   }
 
   function renderChat() {
@@ -698,7 +817,7 @@
           <div class="chat-costs"><h2>Credit-Kosten</h2><dl>
             <div><dt>Spieldaten</dt><dd>1 Credit</dd></div>
             <div><dt>Suche im Web und auf X</dt><dd>3 Credits</dd></div>
-          </dl><p>Goalavo sucht im Web und auf X, wenn die Spieldaten keine Antwort liefern.</p></div>
+          </dl></div>
         </aside>
       </div>
     </section>`;
@@ -748,6 +867,36 @@
         </form></article>`;
   }
 
+  function showSettings() {
+    viewRevision++;
+    state.article = null;
+    view.innerHTML = `<section class="settings-page" aria-labelledby="settings-title">
+      <h1 id="settings-title">Einstellungen</h1>
+      <div class="settings-grid">
+        <section>
+          <h2>Anzeige</h2>
+          <label class="setting-row" for="setting-start">Startbereich
+            <select id="setting-start" data-setting="start">${tabs.map(([id, label]) => `<option value="${id}" ${settings.start === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+          </label>
+        </section>
+        <section>
+          <h2>News</h2>
+          <label class="setting-row">Bilder anzeigen <input type="checkbox" data-setting="images" ${settings.images ? "checked" : ""}></label>
+          <label class="setting-row">Gerüchte ausblenden <input type="checkbox" data-setting="hideRumors" ${settings.hideRumors ? "checked" : ""}></label>
+          <label class="setting-row">X-Vorschauen automatisch laden <input type="checkbox" data-setting="autoX" ${settings.autoX ? "checked" : ""}></label>
+          <p>Zum Laden der Vorschau verbindet sich dein Browser mit X.</p>
+        </section>
+        <section>
+          <h2>Konto</h2>
+          <a class="source-link" href="/konto-loeschen/">Konto löschen</a>
+        </section>
+      </div>
+      <p class="settings-status" id="settings-status" role="status">Die Einstellungen gelten für diesen Browser.</p>
+    </section>`;
+    view.querySelector("#settings-title")?.setAttribute("tabindex", "-1");
+    view.querySelector("#settings-title")?.focus({ preventScroll: true });
+  }
+
   async function openTab(tab) {
     state.tab = tab;
     state.error = "";
@@ -755,6 +904,7 @@
     drawChrome();
     if (tab === "spiele" || tab === "live") return showMatches();
     if (tab === "news") return showNews();
+    if (tab === "einstellungen") return showSettings();
     if (tab === "ai") {
       viewRevision++;
       return renderChat();
@@ -763,9 +913,35 @@
   }
 
   document.querySelector("#account")?.addEventListener("click", () => openTab("konto"), { signal });
+  document.querySelector("#settings")?.addEventListener("click", () => openTab("einstellungen"), { signal });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== xHost) return;
+    const frame = [...view.querySelectorAll(".x-preview iframe")].find((item) => item.contentWindow === event.source);
+    if (!frame) return;
+    let data = event.data;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data.replace(/^twttr\.embed/, "")); }
+      catch { return; }
+    }
+    const message = data?.["twttr.embed"] || data;
+    const params = Array.isArray(message?.params) ? message.params[0] : message?.params;
+    const height = Number(params?.height);
+    if (message?.method === "twttr.private.resize" && Number.isFinite(height) && height >= 40 && height <= 3200) {
+      frame.style.height = Math.ceil(height) + "px";
+    } else if (message?.method === "twttr.private.no_results") {
+      const notice = document.createElement("p");
+      notice.textContent = "Die Vorschau ist nicht verfügbar. Du kannst den Originalpost über den Link öffnen.";
+      frame.replaceWith(notice);
+    }
+  }, { signal });
   document.addEventListener("error", (event) => {
     const img = event.target;
-    if (!(img instanceof HTMLImageElement) || !img.dataset.letter || !img.closest(".goalavo")) return;
+    if (!(img instanceof HTMLImageElement) || !img.closest(".goalavo")) return;
+    if (img.hasAttribute("data-news-image")) {
+      (img.closest(".article-photo") || img).remove();
+      return;
+    }
+    if (!img.dataset.letter) return;
     const span = document.createElement("span");
     span.className = "crest";
     span.textContent = img.dataset.letter;
@@ -776,6 +952,8 @@
     if (!target || !target.closest(".goalavo")) return;
     const tab = target.closest("[data-tab]");
     if (tab) return openTab(tab.dataset.tab);
+    const preview = target.closest("[data-x-preview]");
+    if (preview) return loadXPreview(preview);
     if (target.closest("[data-retry-matches]")) return showMatches();
     const category = target.closest("[data-news-category]");
     if (category) {
@@ -855,6 +1033,18 @@
     renderBoard();
   }, { signal });
   document.addEventListener("change", (event) => {
+    const setting = event.target.dataset?.setting;
+    if (setting === "start" || ["images", "hideRumors", "autoX"].includes(setting)) {
+      settings[setting] = setting === "start" ? event.target.value : event.target.checked;
+      const status = document.querySelector("#settings-status");
+      try {
+        localStorage.setItem(settingsKey, JSON.stringify(settings));
+        if (status) status.textContent = "Einstellungen gespeichert.";
+      } catch {
+        if (status) status.textContent = "Die Änderung gilt bis zum Neuladen.";
+      }
+      return;
+    }
     if (event.target.id !== "news-club-select") return;
     state.newsClub = event.target.value;
     return showNews();
@@ -947,5 +1137,5 @@
   }, 20000);
 
   drawChrome();
-  openTab("spiele");
+  openTab(settings.start);
 })();
