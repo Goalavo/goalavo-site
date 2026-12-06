@@ -3,9 +3,12 @@
   const controller = new AbortController();
   const { signal } = controller;
   let timer = 0;
+  let viewRevision = 0;
+  let refreshingRevision = -1;
   const token = {};
   window.__goalavoToken = token;
   const current = () => window.__goalavoToken === token;
+  const activeView = (revision) => current() && revision === viewRevision;
   window.__goalavoBoot = () => {
     controller.abort();
     clearInterval(timer);
@@ -22,8 +25,8 @@
     : "";
 
   const tabs = [["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
+  const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
   const liveStates = new Set(["1H", "2H", "HT", "ET", "BT", "P", "LIVE", "INT"]);
-  const finished = new Set(["FT", "AET", "PEN"]);
   const featured = [
     ["Germany", "Bundesliga"],
     ["Europe", "UEFA Champions League"],
@@ -93,6 +96,7 @@
     "passes %": "Passquote",
   };
 
+  const initialSession = readSession();
   const state = {
     tab: "spiele",
     date: new Date(),
@@ -107,9 +111,13 @@
     standings: null,
     panel: "verlauf",
     news: [],
+    newsCategory: initialSession ? "personal" : "top",
+    newsClub: "",
+    clubNames: new Map(),
     article: null,
     chat: [],
-    session: readSession(),
+    chatError: "",
+    session: initialSession,
     overview: null,
     error: "",
     asking: false,
@@ -166,10 +174,10 @@
     return typeof player === "string" ? player : player.name || "";
   }
 
-  async function call(path, options = {}) {
+  async function call(path, options = {}, credential = state.session?.token) {
     const headers = {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(state.session?.token ? { Authorization: "Bearer " + state.session.token } : {}),
+      ...(credential ? { Authorization: "Bearer " + credential } : {}),
     };
     const url = API ? API + path : "/api/goalavo?path=" + encodeURIComponent(path);
     let response;
@@ -216,11 +224,6 @@
     if (match.status === "NS" || match.status === "TBD") return kickoff(match);
     return match.status || kickoff(match);
   }
-  function loser(match) {
-    if (!finished.has(match.status) || !match.score || match.score[0] === match.score[1]) return -1;
-    return match.score[0] < match.score[1] ? 0 : 1;
-  }
-
   function drawChrome() {
     const liveCount = state.tab === "live" ? state.matches.filter((match) => liveStates.has(match.status)).length : 0;
     tabBar.innerHTML = tabs.map(([id, label]) => {
@@ -268,9 +271,8 @@
     return state.open.has(group.key);
   }
   function scoreCell(match, side) {
-    if (!match.score) return '<b class="dash">–</b>';
-    const lost = loser(match) === side ? " loss" : "";
-    return `<b class="${lost.trim()}">${esc(match.score[side])}</b>`;
+    const score = match.score?.[side];
+    return score == null ? '<b class="dash">–</b>' : `<b>${esc(score)}</b>`;
   }
   function fixture(match) {
     const live = liveStates.has(match.status);
@@ -285,6 +287,12 @@
   function renderBoard() {
     const hostBoard = document.querySelector("#board");
     if (!hostBoard) return;
+    const liveCount = document.querySelector("#live-count");
+    if (liveCount) {
+      const count = state.matches.filter((match) => liveStates.has(match.status)).length;
+      const label = count === 1 ? "1 Spiel läuft gerade." : `${count} Spiele laufen gerade.`;
+      if (liveCount.textContent !== label) liveCount.textContent = label;
+    }
     const groups = groupsOf(visibleMatches());
     hostBoard.innerHTML = groups.length ? groups.map((group) => {
       const open = expanded(group);
@@ -304,7 +312,7 @@
     const days = Array.from({ length: 7 }, (_, index) => shift(state.date, index - 3));
     const selected = dayKey(state.date);
     view.innerHTML = `
-      ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
+      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-matches>Erneut laden</button></p>` : ""}
       <div class="toolbar">
         ${state.tab === "spiele" ? `<div class="days">
           <button class="icon-button" type="button" data-shift="-1" aria-label="Vorheriger Tag">‹</button>
@@ -318,8 +326,8 @@
         <div class="scope">
           <button type="button" data-scope="top" ${state.scope === "top" ? 'aria-current="page"' : ""}>Topspiele</button>
           <button type="button" data-scope="all" ${state.scope === "all" ? 'aria-current="page"' : ""}>Alle Ligen</button>
-        </div>` : `<p class="muted">${state.matches.filter((match) => liveStates.has(match.status)).length} Spiele laufen gerade.</p>`}
-        <input class="search" id="filter" placeholder="Mannschaft oder Wettbewerb" value="${esc(state.filter)}" autocomplete="off">
+        </div>` : '<p class="muted" id="live-count" role="status"></p>'}
+        <input class="search" id="filter" aria-label="Mannschaft oder Wettbewerb suchen" placeholder="Mannschaft oder Wettbewerb" value="${esc(state.filter)}" autocomplete="off">
       </div>
       <div id="board"></div>`;
     renderBoard();
@@ -333,24 +341,28 @@
     state.cache.set(key, matches);
     return matches;
   }
+  async function loadBoard(tab, date, refresh = false) {
+    const today = new Date();
+    const days = tab === "live" ? [shift(today, -1), today] : [date];
+    if (refresh) for (const day of days) state.cache.delete(dayKey(day));
+    const games = await Promise.all(days.map(loadDay));
+    return [...new Map(games.flat().map((match) => [match.id, match])).values()];
+  }
   async function showMatches() {
+    const revision = ++viewRevision;
     state.match = null;
     state.article = null;
     state.error = "";
-    view.innerHTML = '<p class="empty">Spiele werden geladen.</p>';
+    view.innerHTML = '<p class="empty" role="status">Spiele werden geladen.</p>';
     try {
-      if (state.tab === "live") {
-        const [today, yesterday] = await Promise.all([loadDay(new Date()), loadDay(shift(new Date(), -1))]);
-        state.matches = [...new Map([...yesterday, ...today].map((match) => [match.id, match])).values()];
-      } else {
-        state.matches = await loadDay(state.date);
-      }
+      const matches = await loadBoard(state.tab, state.date);
+      if (!activeView(revision)) return;
+      state.matches = matches;
     } catch (error) {
-      if (!current()) return;
+      if (!activeView(revision)) return;
       state.error = error.message;
       state.matches = [];
     }
-    if (!current()) return;
     drawChrome();
     listShell();
   }
@@ -479,11 +491,7 @@
     }).join("");
   }
   function scoreLine(match) {
-    if (!match.score) return "– : –";
-    const lost = loser(match);
-    const home = lost === 0 ? `<span class="loss">${esc(match.score[0])}</span>` : esc(match.score[0]);
-    const away = lost === 1 ? `<span class="loss">${esc(match.score[1])}</span>` : esc(match.score[1]);
-    return `${home} : ${away}`;
+    return match.score ? match.score.map((score) => esc(score ?? "–")).join(" : ") : "– : –";
   }
   function renderMatch() {
     const match = state.match;
@@ -510,25 +518,30 @@
       </div>
       <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>`;
   }
-  async function openMatch(id) {
-    const match = state.matches.find((item) => item.id === id) || state.match;
-    if (!match) return;
-    state.match = match;
-    state.panel = state.panel || "verlauf";
-    state.error = "";
-    if (!state.detail) view.innerHTML = '<p class="empty">Spiel wird geladen.</p>';
-    const number = numericId(id);
-    const requested = match.id;
-    const [detail, standings] = await Promise.all([
-      call("/v1/live/matches/" + number + "/details").catch((error) => { state.error = error.message; return null; }),
-      call("/v1/live/matches/" + number + "/standings").catch(() => null),
+  async function loadMatch(match, revision) {
+    const path = "/v1/live/matches/" + numericId(match.id);
+    const [detail, standings] = await Promise.allSettled([
+      call(path + "/details"),
+      call(path + "/standings"),
     ]);
-    if (!current() || state.match?.id !== requested) return;
-    state.detail = detail;
-    state.standings = standings;
-    const fresh = (state.matches.find((item) => item.id === id));
-    if (fresh) state.match = fresh;
+    if (!activeView(revision)) return;
+    state.match = match;
+    state.detail = detail.status === "fulfilled" ? detail.value : state.detail;
+    state.standings = standings.status === "fulfilled" ? standings.value : state.standings;
+    state.error = detail.status === "rejected" ? detail.reason.message : "";
     renderMatch();
+  }
+  async function openMatch(id) {
+    const match = state.matches.find((item) => item.id === id);
+    if (!match) return;
+    const revision = ++viewRevision;
+    state.match = match;
+    state.detail = null;
+    state.standings = null;
+    state.panel = "verlauf";
+    state.error = "";
+    view.innerHTML = '<button class="back" type="button" id="back">‹ Zurück</button><p class="empty" role="status">Spiel wird geladen.</p>';
+    await loadMatch(match, revision);
   }
 
   function ago(iso) {
@@ -540,28 +553,93 @@
     if (hours < 36) return `vor ${hours} Std.`;
     return `vor ${Math.round(hours / 24)} Tagen`;
   }
-  async function showNews() {
-    state.article = null;
-    state.match = null;
-    view.innerHTML = '<p class="empty">Nachrichten werden geladen.</p>';
-    try {
-      state.news = (await call("/v1/news?language=de")).data || [];
-      state.error = "";
-    } catch (error) {
-      state.error = error.message;
-      state.news = [];
-    }
-    if (!current()) return;
-    view.innerHTML = (state.error ? `<p class="banner">${esc(state.error)}</p>` : "") + (state.news.length ? `<div class="feed">${state.news.map((article, index) => {
+  function newsTag(article) {
+    if (article.rumor) return "Gerücht";
+    return article.category === "transfer" ? "Transfer" : "Fußball";
+  }
+  function renderNews({ clubs = [], message = "", loading = false } = {}) {
+    const activeElement = document.activeElement;
+    const focus = activeElement?.dataset?.newsCategory;
+    const showClubSelect = state.newsCategory === "club" && clubs.length > 1;
+    const feed = state.news.map((article, index) => {
       const source = article.sources?.[0]?.handle ? "@" + article.sources[0].handle : article.publisher || "Goalavo";
       const excerpt = String(article.body || "").replace(/\s+/g, " ").slice(0, 160);
       return `<button class="story" type="button" data-news="${index}">
-        <span class="kicker ${article.rumor ? "warn" : ""}">${esc(article.rumor ? "Gerücht" : (article.category || "News"))}</span>
+        <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
         <strong>${esc(article.title)}</strong>
-        <span class="muted">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
-        <span class="muted">${esc(source)} · ${esc(ago(article.publishedAt))}</span>
+        <span class="story-excerpt">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
+        <span class="story-source">${[source, ago(article.publishedAt)].filter(Boolean).map(esc).join(" · ")}</span>
       </button>`;
-    }).join("")}</div>` : '<p class="empty">Keine Nachrichten.</p>');
+    }).join("");
+    view.innerHTML = `<section class="news-page" aria-labelledby="news-title">
+      <header class="news-header">
+        <h1 id="news-title">News</h1>
+        <div class="news-categories" role="group" aria-label="News-Kategorien">
+          ${newsCategories.map(([id, label]) => `<button type="button" data-news-category="${id}" aria-pressed="${state.newsCategory === id}">${label}</button>`).join("")}
+        </div>
+      </header>
+      ${showClubSelect ? `<label class="news-club">Verein
+        <select id="news-club-select">${clubs.map((id) => `<option value="${id}" ${id === state.newsClub ? "selected" : ""}>${esc(state.clubNames.get(id) || "Verein " + id)}</option>`).join("")}</select>
+      </label>` : ""}
+      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-news>Erneut laden</button></p>` : ""}
+      ${message || loading ? `<div class="news-message" role="status"><p>${esc(message || "Nachrichten werden geladen.")}</p>
+        ${!state.session?.token && ["personal", "club"].includes(state.newsCategory) && !loading ? '<button class="primary" type="button" id="to-account">Anmelden</button>' : ""}
+      </div>` : ""}
+      ${feed ? `<div class="feed">${feed}</div>` : ""}
+    </section>`;
+    if (focus) view.querySelector(`[data-news-category="${focus}"]`)?.focus();
+    else if (activeElement?.id === "news-club-select") view.querySelector("#news-club-select")?.focus();
+  }
+  async function showNews() {
+    const revision = ++viewRevision;
+    state.article = null;
+    state.match = null;
+    state.error = "";
+    state.news = [];
+    const category = state.newsCategory;
+    const profile = state.overview?.profile || state.session?.profile;
+    const preferences = profile?.preferences;
+    const clubs = category === "club" ? (preferences?.favoriteClubs || []).flatMap((key) => /^(?:api-football|goalise):([1-9]\d{0,15})$/.exec(key)?.[1] || []).slice(0, 12) : [];
+    if (category === "personal") {
+      if (!state.session?.token) return renderNews({ message: "Melde dich für Nachrichten zu deinen Favoriten an." });
+      if (!preferences?.favoriteClubs?.length && !preferences?.favorites?.length) {
+        return renderNews({ message: "Markiere in der Goalavo-App Vereine oder Ligen als Favoriten." });
+      }
+    }
+    if (category === "club" && !clubs.length) return renderNews({ message: state.session?.token ?
+      "Markiere in der Goalavo-App einen Verein als Favoriten." : "Melde dich für Nachrichten zu deinen Lieblingsvereinen an." });
+    const club = clubs.includes(state.newsClub) ? state.newsClub : clubs[0];
+    if (club) state.newsClub = club;
+    const query = new URLSearchParams({ language: "de" });
+    if (club) query.set("team", club);
+    if (category === "transfers") query.set("category", "transfer");
+    renderNews({ clubs, loading: true });
+    const names = clubs.filter((id) => !state.clubNames.has(id)).map(async (id) => {
+      const { data } = await call("/v1/live/sportradar/profiles/club/" + id, {}, null);
+      if (data?.name) state.clubNames.set(id, data.name);
+    });
+    void Promise.allSettled(names).then(() => {
+      if (!names.length || !activeView(revision)) return;
+      const select = document.querySelector("#news-club-select");
+      for (const option of select?.options || []) {
+        if (state.clubNames.has(option.value)) option.textContent = state.clubNames.get(option.value);
+      }
+    });
+    try {
+      const { data } = await call("/v1/news?" + query, {}, category === "personal" ? state.session.token : null);
+      if (!activeView(revision)) return;
+      state.news = Array.isArray(data) ? data : [];
+      renderNews({ clubs, message: state.news.length ? "" : {
+        personal: "Zu deinen Favoriten gibt es gerade keine Nachrichten.",
+        club: "Zu diesem Verein gibt es gerade keine Nachrichten.",
+        transfers: "Es gibt gerade keine Transfermeldungen.",
+        top: "Es gibt gerade keine Nachrichten.",
+      }[category] });
+    } catch (error) {
+      if (!activeView(revision)) return;
+      state.error = error.message;
+      renderNews({ clubs });
+    }
   }
   function renderArticle() {
     const article = state.article;
@@ -570,7 +648,7 @@
     const sources = (article.sources || []).map((source) => source.url ? `<a href="${esc(source.url)}" rel="noreferrer">${esc(source.handle ? "@" + source.handle : "Quelle")}</a>` : "").filter(Boolean).join(" · ");
     view.innerHTML = `<button class="back" type="button" id="news-back">‹ Zurück</button>
       <article class="article">
-        <span class="kicker ${article.rumor ? "warn" : ""}">${esc(article.rumor ? "Gerücht" : (article.category || "News"))}</span>
+        <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
         <h1>${esc(article.title)}</h1>
         <p class="muted">${esc(ago(article.publishedAt))}${sources ? " · " + sources : ""}</p>
         ${paragraphs.map((paragraph) => `<p>${esc(paragraph)}</p>`).join("")}
@@ -579,17 +657,53 @@
 
   function renderChat() {
     const signedIn = Boolean(state.session);
-    const suggestions = ["Wer führt die Bundesliga an?", "Wie steht es in den Live-Spielen?", "Was ist die letzte Meldung?"];
-    view.innerHTML = `<article class="article">
-      <h1>Goalavo AI</h1>
-      <p class="muted">Fragen an die Spieldaten kosten einen Credit. Wenn dort nichts steht, suchen Netz und X für drei Credits.</p>
-      ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
-      <div class="thread">${state.chat.map((message) => `<p class="bubble ${message.role === "user" ? "user" : ""}">${esc(message.content)}</p>`).join("")}</div>
-      ${signedIn
-        ? `<form class="composer" id="ask"><input name="question" placeholder="Frag nach einem Spiel, Spieler oder Verein" required ${state.asking ? "disabled" : ""}><button class="primary" type="submit" ${state.asking ? "disabled" : ""}>${state.asking ? "Sucht …" : "Fragen"}</button></form>`
-        : '<button class="primary" type="button" id="to-account">Anmelden und fragen</button>'}
-      ${signedIn && !state.chat.length ? `<div class="suggestions">${suggestions.map((item) => `<button type="button" data-suggest="${esc(item)}">${esc(item)}</button>`).join("")}</div>` : ""}
-    </article>`;
+    const suggestions = [
+      ["Tabelle", "Wer führt die Bundesliga an?"],
+      ["Live-Spiele", "Wie steht es in den Live-Spielen?"],
+      ["News", "Was ist die letzte Meldung?"],
+    ];
+    const disabled = state.asking ? "disabled" : "";
+    view.innerHTML = `<section class="chat-page" aria-labelledby="chat-title">
+      <header class="chat-header">
+        <img src="/favicon.svg" alt="" width="56" height="56">
+        <div><h1 id="chat-title">Goalavo AI</h1><p>Frag nach Spielen, Spielern und Vereinen.</p></div>
+      </header>
+      <div class="chat-layout">
+        <div class="chat-main">
+          <div class="thread" id="chat-thread" role="log" aria-label="Gespräch">
+            ${state.chat.length ? state.chat.map((message) => {
+              const isUser = message.role === "user";
+              return `<div class="bubble ${isUser ? "user" : ""}">
+                <span class="speaker">${isUser ? "Du" : "Goalavo AI"}</span><p>${esc(message.content)}</p>
+              </div>`;
+            }).join("") : `<div class="chat-empty"><h2>Was möchtest du wissen?</h2>
+              <p>${signedIn ? "Schreib eine Frage oder wähle einen Vorschlag." : "Melde dich an, um eine Frage zu stellen."}</p></div>`}
+            ${state.asking ? '<p class="chat-pending" role="status">Goalavo AI sucht nach einer Antwort …</p>' : ""}
+          </div>
+          <div class="chat-input">
+            ${state.chatError ? `<p class="banner" role="alert">${esc(state.chatError)}</p>` : ""}
+            ${signedIn ? `<form class="composer" id="ask">
+              <label for="chat-question">Deine Frage</label>
+              <div class="composer-row">
+                <textarea id="chat-question" name="question" rows="2" placeholder="Frag Goalavo AI …" required ${disabled}></textarea>
+                <button class="primary" type="submit" ${disabled}>${state.asking ? "Sucht …" : "Fragen"}</button>
+              </div>
+            </form>` : '<button class="primary" type="button" id="to-account">Anmelden und fragen</button>'}
+          </div>
+        </div>
+        <aside class="chat-side" aria-label="Fragen und Credit-Kosten">
+          ${signedIn ? `<h2>Fragevorschläge</h2><div class="suggestions">
+            ${suggestions.map(([label, question]) => `<button type="button" data-suggest="${esc(question)}" ${disabled}><strong>${label}</strong><span>${esc(question)}</span></button>`).join("")}
+          </div>` : ""}
+          <div class="chat-costs"><h2>Credit-Kosten</h2><dl>
+            <div><dt>Spieldaten</dt><dd>1 Credit</dd></div>
+            <div><dt>Suche im Web und auf X</dt><dd>3 Credits</dd></div>
+          </dl><p>Goalavo sucht im Web und auf X, wenn die Spieldaten keine Antwort liefern.</p></div>
+        </aside>
+      </div>
+    </section>`;
+    const thread = document.querySelector("#chat-thread");
+    if (thread && state.chat.length) thread.scrollTop = thread.scrollHeight;
   }
   function chatPayload() {
     const items = state.chat.filter((item) => item.role === "user" || item.role === "assistant");
@@ -604,15 +718,16 @@
   }
 
   async function showAccount() {
-    state.tab = "konto";
+    const revision = ++viewRevision;
     state.match = null;
     state.article = null;
     drawChrome();
     if (state.session) {
-      try { state.overview = await call("/v1/account/overview"); }
-      catch { state.overview = null; }
+      view.innerHTML = '<p class="empty" role="status">Konto wird geladen.</p>';
+      const overview = await call("/v1/account/overview").catch(() => null);
+      if (!activeView(revision)) return;
+      state.overview = overview;
     }
-    if (!current()) return;
     const profile = state.session?.profile;
     const credits = state.overview?.credits;
     view.innerHTML = profile ? `<article class="article">
@@ -640,7 +755,10 @@
     drawChrome();
     if (tab === "spiele" || tab === "live") return showMatches();
     if (tab === "news") return showNews();
-    if (tab === "ai") return renderChat();
+    if (tab === "ai") {
+      viewRevision++;
+      return renderChat();
+    }
     return showAccount();
   }
 
@@ -658,6 +776,13 @@
     if (!target || !target.closest(".goalavo")) return;
     const tab = target.closest("[data-tab]");
     if (tab) return openTab(tab.dataset.tab);
+    if (target.closest("[data-retry-matches]")) return showMatches();
+    const category = target.closest("[data-news-category]");
+    if (category) {
+      state.newsCategory = category.dataset.newsCategory;
+      return showNews();
+    }
+    if (target.closest("[data-retry-news]")) return showNews();
     const shiftBy = target.closest("[data-shift]");
     if (shiftBy) {
       state.date = shift(state.date, Number(shiftBy.dataset.shift));
@@ -687,11 +812,7 @@
       return renderBoard();
     }
     const match = target.closest("[data-id]");
-    if (match) {
-      state.detail = null;
-      state.panel = "verlauf";
-      return openMatch(match.dataset.id);
-    }
+    if (match) return openMatch(match.dataset.id);
     const story = target.closest("[data-news]");
     if (story) {
       state.article = state.news[Number(story.dataset.news)];
@@ -704,14 +825,17 @@
     }
     const suggest = target.closest("[data-suggest]");
     if (suggest) {
-      const input = document.querySelector('#ask input[name="question"]');
+      const input = document.querySelector("#chat-question");
       if (input) input.value = suggest.dataset.suggest;
       document.querySelector("#ask")?.requestSubmit();
+      document.querySelector("#chat-thread")?.scrollIntoView({ block: "nearest" });
       return;
     }
     if (target.id === "back") {
+      viewRevision++;
       state.match = null;
       state.detail = null;
+      state.error = "";
       return listShell();
     }
     if (target.id === "news-back") return showNews();
@@ -720,6 +844,8 @@
       saveSession(null);
       state.overview = null;
       state.error = "";
+      state.chat = [];
+      state.chatError = "";
       return showAccount();
     }
   }, { signal });
@@ -728,13 +854,24 @@
     state.filter = event.target.value;
     renderBoard();
   }, { signal });
+  document.addEventListener("change", (event) => {
+    if (event.target.id !== "news-club-select") return;
+    state.newsClub = event.target.value;
+    return showNews();
+  }, { signal });
+  document.addEventListener("keydown", (event) => {
+    if (event.target.id !== "chat-question" || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    event.target.form?.requestSubmit();
+  }, { signal });
   document.addEventListener("submit", async (event) => {
     if (event.target.id === "ask") {
       event.preventDefault();
       const question = new FormData(event.target).get("question").toString().trim();
       if (!question || state.asking) return;
+      const session = state.session;
       state.chat.push({ role: "user", content: question });
-      state.error = "";
+      state.chatError = "";
       state.asking = true;
       renderChat();
       try {
@@ -742,12 +879,15 @@
           method: "POST",
           body: JSON.stringify({ messages: chatPayload(), answerLength: "normal" }),
         });
-        state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
+        if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
       } catch (error) {
-        state.error = error.message;
+        if (state.session === session) state.chatError = error.message;
       } finally {
         state.asking = false;
-        if (current()) renderChat();
+        if (current() && state.tab === "ai") {
+          renderChat();
+          document.querySelector("#chat-question")?.focus({ preventScroll: true });
+        }
       }
     }
     if (event.target.id === "auth") {
@@ -761,50 +901,49 @@
       const payload = mode === "login"
         ? { email: data.email, password: data.password }
         : { email: data.email, password: data.password, displayName: String(data.displayName).trim() };
+      const revision = viewRevision;
       try {
         const result = await call("/v1/account/" + mode, { method: "POST", body: JSON.stringify(payload) });
-        state.error = "";
+        if (!current()) return;
         saveSession({ token: result.token, profile: result.profile });
-        if (!current()) return;
-        await showAccount();
+        if (activeView(revision)) {
+          state.error = "";
+          await showAccount();
+        }
       } catch (error) {
-        if (!current()) return;
+        if (!activeView(revision)) return;
         state.error = error.message;
         showAccount();
       }
     }
   }, { signal });
 
-  timer = setInterval(() => {
-    if (!current()) return;
-    const typing = document.activeElement && document.activeElement.id === "filter";
-    if (typing) return;
-    if (state.match && liveStates.has(state.match.status)) {
-      const id = state.match.id;
-      state.cache.delete(dayKey(state.date));
-      loadDay(state.date).then((matches) => {
-        if (!current() || state.match?.id !== id) return;
-        state.matches = matches;
-        const fresh = matches.find((item) => item.id === id);
-        if (fresh) state.match = fresh;
-        return openMatch(id);
-      }).catch(() => {});
-      return;
-    }
+  timer = setInterval(async () => {
+    const revision = viewRevision;
+    if (!current() || refreshingRevision === revision) return;
     if (state.tab !== "live" && state.tab !== "spiele") return;
-    if (state.match || state.article) return;
-    const key = state.tab === "live" ? dayKey(new Date()) : dayKey(state.date);
-    state.cache.delete(key);
-    if (state.tab === "live") state.cache.delete(dayKey(shift(new Date(), -1)));
-    const loader = state.tab === "live"
-      ? Promise.all([loadDay(new Date()), loadDay(shift(new Date(), -1))]).then(([today, yesterday]) => [...new Map([...yesterday, ...today].map((match) => [match.id, match])).values()])
-      : loadDay(state.date);
-    loader.then((matches) => {
-      if (!current() || state.match || state.tab === "news" || state.tab === "ai" || state.tab === "konto") return;
+    const match = state.match;
+    if (match) {
+      if (!liveStates.has(match.status) || (!state.detail && !state.error)) return;
+    } else if (!document.querySelector("#board")) return;
+    refreshingRevision = revision;
+    try {
+      const matches = await loadBoard(state.tab, state.date, true);
+      if (!activeView(revision)) return;
       state.matches = matches;
+      if (match) {
+        await loadMatch(matches.find((item) => item.id === match.id) || match, revision);
+        return;
+      }
       drawChrome();
-      if (document.querySelector("#board")) renderBoard();
-    }).catch(() => {});
+      if (state.error) {
+        state.error = "";
+        listShell();
+      } else renderBoard();
+    } catch { /* Keep the last successful view during a failed background refresh. */ }
+    finally {
+      if (refreshingRevision === revision) refreshingRevision = -1;
+    }
   }, 20000);
 
   drawChrome();
