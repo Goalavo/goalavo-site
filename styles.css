@@ -135,6 +135,56 @@ section { padding: 8px 0 48px; }
 }
 @media (max-width: 800px) {
   .hero, .grid, .plans { grid-template-columns: 1fr; }
-  body.home h1 { font-size: 48px; }
-  header, body.home .bar { align-items: flex-start; flex-direction: column; }
+  body.home h1, body.app h1 { font-size: 40px; }
+  header, body.home .bar, body.app .bar { align-items: flex-start; flex-direction: column; }
 }
+body.app main { width: min(980px, calc(100% - 32px)); }
+body.app h1 { font-size: 34px; margin-top: 8px; }
+body.app nav { gap: 8px; }
+body.app nav button, .daybar button, #ask button, #auth button, #logout, #back, #news-back, #to-account {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+body.app nav button[aria-current="page"] { background: var(--green); color: #f4f1ea; border-color: var(--green); }
+.daybar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 14px; }
+#filter, #ask input, #auth input {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font: inherit;
+}
+.group { margin: 0 0 18px; }
+.group h2 { font-size: 15px; margin: 0 0 8px; }
+.match {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.teams { display: grid; }
+.score { font-variant-numeric: tabular-nums; font-weight: 700; }
+.loss { color: #b42318; }
+.live-time { color: var(--green); font-weight: 700; }
+.time { color: var(--muted); }
+.warn { color: #8a3b12; }
+.events { padding-left: 18px; }
+.thread p { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.story { width: 100%; text-align: left; cursor: pointer; display: grid; gap: 4px; margin-bottom: 10px; }
+#ask, #auth { display: grid; gap: 8px; }
