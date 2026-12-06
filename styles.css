@@ -1,0 +1,60 @@
+:root {
+  color-scheme: light;
+  --paper: #f4f1ea;
+  --ink: #14221c;
+  --muted: #4d5c55;
+  --line: #ddd6c8;
+  --green: #146649;
+  --card: #fffdf8;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 18px/1.55 Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+}
+a { color: var(--green); }
+header, main, footer { width: min(760px, calc(100% - 32px)); margin-inline: auto; }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 0 12px;
+}
+.mark {
+  color: var(--ink);
+  font: 700 15px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+}
+nav { display: flex; flex-wrap: wrap; gap: 14px; font: 14px/1.2 ui-sans-serif, system-ui, sans-serif; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a[aria-current="page"] { color: var(--ink); }
+h1 { font: 700 42px/1.15 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.03em; margin: 28px 0 12px; }
+h2 { font: 700 22px/1.3 ui-sans-serif, system-ui, sans-serif; margin: 36px 0 8px; }
+.lead { font-size: 22px; max-width: 38rem; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0; }
+.card, .price {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+.card strong, .price strong { display: block; font: 700 16px/1.3 ui-sans-serif, system-ui, sans-serif; }
+.card span, .price span { color: var(--muted); font-size: 15px; }
+.prices { display: grid; gap: 12px; }
+footer {
+  margin-top: 48px;
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+p { margin: 0 0 14px; }
+@media (max-width: 700px) {
+  h1 { font-size: 34px; }
+  .grid { grid-template-columns: 1fr; }
+}
