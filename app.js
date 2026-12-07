@@ -28,7 +28,6 @@
   const tabs = [["home", "Home"], ["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
   const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
   const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
-  const playStore = "https://play.google.com/store/apps/details?id=com.goalavo.app";
   const boardAd = {
     label: "Eigenwerbung",
     logo: "/favicon.svg",
@@ -140,7 +139,6 @@
     scope: "top",
     cache: new Map(),
     matches: [],
-    filter: "",
     open: new Set(),
     closed: new Set(),
     match: null,
@@ -410,18 +408,11 @@
       .sort((a, b) => rankOf(a.info) - rankOf(b.info) || countryLabel(a.country).localeCompare(countryLabel(b.country), "de") || a.name.localeCompare(b.name, "de"));
   }
   function visibleMatches() {
-    const query = state.filter.trim().toLowerCase();
-    return state.matches.filter((match) => {
-      if (state.tab === "live" && !liveStates.has(match.status)) return false;
-      if (query) {
-        return `${match.home} ${match.away} ${leagueName(match)} ${match.competitionInfo?.country || ""}`.toLowerCase().includes(query);
-      }
-      if (state.tab === "spiele" && state.scope === "top" && !isTop(match.competitionInfo)) return false;
-      return true;
-    });
+    if (state.tab === "live") return state.matches.filter(match => liveStates.has(match.status));
+    if (state.scope === "top") return state.matches.filter(match => isTop(match.competitionInfo));
+    return state.matches;
   }
   function expanded(group) {
-    if (state.filter.trim()) return true;
     if (state.tab === "live" || state.scope === "top") return !state.closed.has(group.key);
     return state.open.has(group.key);
   }
@@ -483,11 +474,11 @@
           <span class="count">${group.games.length}</span>
           <span class="chev">${open ? "–" : "+"}</span>
         </button>
-        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">${group.info?.kind === "cup" ? "Spiele" : "Tabelle"}</a>` : ""}
+        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">${group.info?.kind === "cup" ? "Pokal" : "Tabelle"}</a>` : ""}
         </div>
         ${open ? group.games.map(fixture).join("") : ""}
       </section>`;
-    }).join("") : `<p class="empty">${state.filter ? "Kein Spiel passt zu der Suche." : state.tab === "live" ? "Gerade läuft kein Spiel." : "Für diesen Tag liegen keine Spiele vor."}</p>`;
+    }).join("") : `<p class="empty">${state.tab === "live" ? "Gerade läuft kein Spiel." : "Für diesen Tag liegen keine Spiele vor."}</p>`;
   }
   function listShell() {
     const today = dayKey(new Date());
@@ -509,7 +500,6 @@
           <button type="button" data-scope="top" ${state.scope === "top" ? 'aria-current="page"' : ""}>Topspiele</button>
           <button type="button" data-scope="all" ${state.scope === "all" ? 'aria-current="page"' : ""}>Alle Ligen</button>
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
-        <input class="search" id="filter" aria-label="Mannschaft oder Wettbewerb suchen" placeholder="Mannschaft oder Wettbewerb" value="${esc(state.filter)}" autocomplete="off">
       </div>
       <aside class="board-ad" id="board-ad" hidden></aside>
       <div id="board"></div>`;
@@ -770,6 +760,13 @@
     return match.score ? match.score.map((score) => esc(score ?? "–")).join(" : ") : "– : –";
   }
   const absenceCache = new Map();
+  const absenceReasons = new Map([
+    ["ausfall", ""], ["out", ""], ["missing fixture", ""], ["unavailable", ""], ["unknown", ""], ["n/a", ""], ["-", ""], ["–", ""],
+    ["injured", "Verletzung"], ["injury", "Verletzung"], ["knee injury", "Knieverletzung"], ["ankle injury", "Sprunggelenksverletzung"],
+    ["muscle injury", "Muskelverletzung"], ["hamstring injury", "Verletzung am hinteren Oberschenkel"], ["illness", "Krankheit"],
+    ["suspended", "Sperre"], ["suspension", "Sperre"], ["yellow card suspension", "Gelbsperre"], ["red card suspension", "Rotsperre"],
+    ["personal reasons", "Persönliche Gründe"], ["international duty", "Nationalmannschaftseinsatz"],
+  ]);
   function absencesHtml(entries, match) {
     const groups = new Map([
       [match.home, { logo: match.homeLogo, names: new Map() }],
@@ -792,14 +789,15 @@
       const knownStatus = statuses[status.toLowerCase()];
       const knownReason = statuses[reason.toLowerCase()];
       const label = (knownStatus !== "Ausfall" && knownStatus) || knownReason || knownStatus || status || "Gemeldet";
-      const detail = reason && reason.toLowerCase() !== label.toLowerCase() && !statuses[reason.toLowerCase()] ? reason : "";
-      groups.get(team).names.set(name, { label, detail });
+      const detail = (absenceReasons.get(reason.toLowerCase()) ?? reason) || absenceReasons.get(status.toLowerCase());
+      const players = groups.get(team).names;
+      if (!players.has(name) || detail) players.set(name, { label, detail });
     }
     if (![...groups.values()].some(group => group.names.size)) return '<p class="muted">Der Anbieter hat für dieses Spiel keine Ausfälle gemeldet.</p>';
     return `<div class="absence-teams">${[...groups].map(([team, { logo, names }]) => `<section class="absence-team">
       <h3>${crest(logo, team)}${esc(team)}</h3>
       ${names.size ? `<ul>${[...names].map(([name, { label, detail }]) => `<li>
-        <span><strong>${esc(name)}</strong>${detail ? `<small>${esc(detail)}</small>` : ""}</span><span class="absence-status">${esc(label)}</span>
+        <span><strong>${esc(name)}</strong><small>${esc(detail || "Grund unbekannt")}</small></span><span class="absence-status">${esc(label)}</span>
       </li>`).join("")}</ul>` : '<p class="muted">Keine Meldungen für dieses Team.</p>'}
     </section>`).join("")}</div>`;
   }
@@ -847,7 +845,6 @@
       ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
       <div class="panels">
         ${matchPanels.map(([id, label]) => `<a href="${esc(fixturePath(match, id))}" data-route data-panel="${id}" ${state.panel === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
-        ${lineup ? '<a class="absence-jump" href="#ausfaelle">Zu den Ausfällen ↓</a>' : ""}
       </div>
       <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>
       ${lineup ? '<section class="sheet match-absences" id="ausfaelle" aria-labelledby="absences-heading"><h2 id="absences-heading">Gemeldete Ausfälle</h2><div id="absence-list"></div></section>' : ""}`;
@@ -1225,6 +1222,9 @@
     [/\b(?:third[ -]place|3rd[ -]place|spiel um platz 3)\b/i, "Spiel um Platz 3"],
     [/(?:^|\s[-–]\s)(?:finals?|finale)(?:$|\s[-–]\s)/i, "Finale"],
   ];
+  const dfbPokal = "api-football-league-81";
+  const dfbRoundAliases = new Map([["1st round", "Runde der letzten 64"], ["2nd round", "Sechzehntelfinale"]]);
+  const dfbRoundLabels = new Map([["Runde der letzten 64", "1. Runde"], ["Sechzehntelfinale", "2. Runde"]]);
   const bracketOrder = new Map(knockoutRounds.map(([, label]) => label)
     .filter(label => label !== "Spiel um Platz 3").map((label, index) => [label, index]));
   const playoffPhaseNames = new Map([
@@ -1251,7 +1251,8 @@
         seenPhases.add(explicitPhase);
         currentPhase = explicitPhase;
       }
-      const knockout = knockoutRounds.find(([pattern]) => pattern.test(source))?.[1];
+      const knockout = (competition === dfbPokal && dfbRoundAliases.get(source.toLowerCase())) ||
+        knockoutRounds.find(([pattern]) => pattern.test(source))?.[1];
       if (!knockout && !playoffGroup.test(source)) continue;
       const phase = explicitPhase || (prefix && playoffGroup.test(prefix) ? prefix : "") ||
         (competition === "api-football-league-128" ? currentPhase : "") || "";
@@ -1276,7 +1277,7 @@
     return [...pairings.values()];
   }
 
-  function tournamentBracket(rounds) {
+  function tournamentBracket(rounds, competition) {
     if (!rounds.length) return "";
     const gameHeight = 68;
     const gap = 14;
@@ -1320,7 +1321,7 @@
     return `<div class="bracket-scroll" role="region" aria-label="Turnierbaum" tabindex="0">
       <div class="bracket-grid" style="--round-count:${columns.length};--bracket-height:${height}px;--bracket-game-height:${gameHeight}px">
         ${columns.map(({ label, pairings }) => `<section class="bracket-round">
-          <h3>${label}</h3>
+          <h3>${esc((competition === dfbPokal && dfbRoundLabels.get(label)) || label)}</h3>
           <div class="bracket-round-matches">
             ${[...pairings].sort((a, b) => a.center - b.center).map(pairing => {
               const next = pairing.next;
@@ -1335,14 +1336,14 @@
     </div>`;
   }
 
-  function playoffHtml(phases) {
-    if (!phases.length) return '<p class="empty">Für diese Saison sind keine Playoff-Spiele verfügbar.</p>';
+  function playoffHtml(phases, competition, cup) {
+    if (!phases.length) return '<p class="empty">Für diese Saison sind keine K.-o.-Spiele verfügbar.</p>';
     return phases.map(([phase, rounds]) => {
       const stages = [...rounds];
       const bracket = stages.filter(([label]) => bracketOrder.has(label));
       const groupGames = stages.filter(([label]) => !bracketOrder.has(label));
-      return `<section class="playoff-phase"><h2>${esc(phase || "Playoffs")}</h2>
-        ${tournamentBracket(bracket)}
+      return `<section class="playoff-phase">${phase || !cup ? `<h2>${esc(phase || "Playoffs")}</h2>` : ""}
+        ${tournamentBracket(bracket, competition)}
         ${groupGames.length ? `<div class="season-schedule">${groupGames.map(([label, games]) => `<section class="sheet season-fixtures">
           <h3>${esc(label)}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>` : ""}
       </section>`;
@@ -1367,18 +1368,20 @@
       const matchesRequest = competitionMatches(id, season.year).then(matches => ({ matches }), error => ({ error }));
       const groups = requestedPanel === "spiele" || requestedPanel === "playoffs" || entry?.kind === "cup"
         ? [] : await competitionStandings(id, season.year);
-      const panel = requestedPanel === "playoffs" ? "playoffs" : groups.length ? "tabelle" : "spiele";
-      const panelLink = (panelId, label) => `<a data-route href="${routePath("tabelle", { liga: id, saison: season.year, ansicht: panelId === "tabelle" ? "" : panelId })}"
-        ${panel === panelId ? 'aria-current="page"' : ""}>${label}</a>`;
-      const path = routePath("tabelle", { liga: id, saison: season.year, ansicht: panel === "tabelle" ? "" : panel });
       if (!activeView(revision)) return;
-      if (location.pathname + location.search !== path) history.replaceState(null, "", path);
-      const { matches = [], error } = panel === "tabelle" ? {} : await matchesRequest;
+      const { matches = [], error } = groups.length ? {} : await matchesRequest;
       if (!activeView(revision)) return;
       if (error) throw error;
       const playoffs = playoffRounds(matches, id);
-      const hasPlayoffs = playoffs.length && (entry?.kind !== "cup" ||
-        playoffs.reduce((count, [, rounds]) => count + [...rounds.values()].reduce((total, games) => total + games.length, 0), 0) < matches.length);
+      const cup = entry?.kind === "cup" || matches[0]?.competitionInfo?.kind === "cup";
+      const hasGroupStage = matches.some(match => /\b(?:group stage|league (?:stage|phase)|group [a-z0-9]+|gruppenphase)\b/i.test(match.round || ""));
+      const cupBracket = cup && !hasGroupStage && playoffs.some(([, rounds]) => [...rounds.keys()].some(round => bracketOrder.has(round)));
+      const panel = requestedPanel === "playoffs" || (!requestedPanel && cupBracket) ? "playoffs" : groups.length ? "tabelle" : "spiele";
+      const panelLink = (panelId, label) => `<a data-route href="${routePath("tabelle", { liga: id, saison: season.year, ansicht: panelId === "tabelle" ? "" : panelId })}"
+        ${panel === panelId ? 'aria-current="page"' : ""}>${label}</a>`;
+      const path = routePath("tabelle", { liga: id, saison: season.year, ansicht: panel === "tabelle" ? "" : panel });
+      if (location.pathname + location.search !== path) history.replaceState(null, "", path);
+      const bracketLabel = cup ? "Turnierbaum" : "Playoffs";
       const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
       view.innerHTML = `<section class="page-section league-page${panel === "playoffs" ? " playoff-page" : ""}"><header class="entity-header">
         ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
@@ -1387,10 +1390,10 @@
           ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
         </select></label>
       </header>
-      ${entry?.kind !== "cup" || hasPlayoffs || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
-        ${entry?.kind !== "cup" ? panelLink("tabelle", "Tabelle") : ""}${panelLink("spiele", "Spiele")}
-        ${hasPlayoffs || panel === "playoffs" ? panelLink("playoffs", "Playoffs") : ""}</div>` : ""}
-      ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs) : competitionGames(matches)}</section>`;
+      ${!cup || playoffs.length || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
+        ${!cup ? panelLink("tabelle", "Tabelle") : ""}${panelLink("spiele", "Spiele")}
+        ${playoffs.length || panel === "playoffs" ? panelLink("playoffs", bracketLabel) : ""}</div>` : ""}
+      ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs, id, cup) : competitionGames(matches)}</section>`;
       if (panel === "tabelle") void matchesRequest.then(({ matches }) => {
         if (activeView(revision) && matches && playoffRounds(matches, id).length) {
           view.querySelector(".competition-panels")?.insertAdjacentHTML("beforeend", panelLink("playoffs", "Playoffs"));
@@ -1697,8 +1700,6 @@
       <div class="plans-grid">${packs.map(([credits, cents]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3>
         <p class="plan-price">${price(cents)}</p>${buyButton("credits-" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
       ${web?.canManage ? '<p><button class="favorite-button" type="button" data-web-portal>Web-Abo und Rechnungen verwalten</button></p>' : ""}
-      <p>Google-Play-Abos verwaltest du in der Android-App.</p>
-      <a class="primary" href="${playStore}" target="_blank" rel="noopener noreferrer">Goalavo bei Google Play</a>
     </section>`;
   }
   async function beginCheckout(button) {
@@ -1991,6 +1992,7 @@
     if (!img.dataset.letter) return;
     const span = document.createElement("span");
     span.className = "crest";
+    span.setAttribute("aria-hidden", "true");
     span.textContent = img.dataset.letter;
     img.replaceWith(span);
   }, { capture: true, signal });
@@ -2032,14 +2034,12 @@
     const shiftBy = target.closest("[data-shift]");
     if (shiftBy) {
       state.date = shift(state.date, Number(shiftBy.dataset.shift));
-      state.filter = "";
       return navigate("spiele", { datum: dayKey(state.date) });
     }
     const day = target.closest("[data-day]");
     if (day) {
       const [year, month, date] = day.dataset.day.split("-").map(Number);
       state.date = new Date(year, month - 1, date);
-      state.filter = "";
       return navigate("spiele", { datum: dayKey(state.date) });
     }
     const scope = target.closest("[data-scope]");
@@ -2052,7 +2052,7 @@
     const league = target.closest("[data-league]");
     if (league) {
       const key = league.dataset.league;
-      const bag = state.filter.trim() || state.tab === "live" || state.scope === "top" ? state.closed : state.open;
+      const bag = state.tab === "live" || state.scope === "top" ? state.closed : state.open;
       if (bag.has(key)) bag.delete(key);
       else bag.add(key);
       return renderBoard();
@@ -2082,11 +2082,6 @@
       state.chatError = "";
       return showAccount();
     }
-  }, { signal });
-  document.addEventListener("input", (event) => {
-    if (event.target.id !== "filter") return;
-    state.filter = event.target.value;
-    renderBoard();
   }, { signal });
   document.addEventListener("change", (event) => {
     if (event.target.id === "table-season") {

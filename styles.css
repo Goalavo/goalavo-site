@@ -241,15 +241,7 @@ footer p { margin: 0 0 8px; }
   border: 1px solid transparent;
 }
 .goalavo .scope button[aria-current="page"] { background: var(--card); color: var(--ink); border-color: var(--line); }
-.goalavo .search {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--card);
-}
-.goalavo .search:focus, .goalavo .auth input:focus, .goalavo .composer textarea:focus, .goalavo .news-club select:focus {
+.goalavo .auth input:focus, .goalavo .composer textarea:focus, .goalavo .news-club select:focus {
   outline: 2px solid color-mix(in srgb, var(--green) 45%, white);
   border-color: var(--green);
 }
@@ -485,10 +477,9 @@ footer p { margin: 0 0 8px; }
 .goalavo .pitch-avatar small { position: absolute; inset: auto -6px -4px auto; padding: 1px 3px; border-radius: 6px; background: #fffdf8; color: #1c1915; font-size: 10px; font-weight: 700; }
 .goalavo .bench { margin-top: 8px; }
 .goalavo .bench h3 { margin: 10px 0 4px; font-size: 15px; }
-.goalavo .panels .absence-jump { margin-inline-start: auto; color: var(--green); white-space: nowrap; }
 .goalavo .match-absences { margin-top: 16px; scroll-margin-top: 168px; }
 .goalavo .match-absences h2 { margin: 0 0 12px; font-size: 20px; }
-.goalavo .absence-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.goalavo .absence-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; gap: 12px; }
 .goalavo .absence-team { min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .goalavo .absence-team h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px; background: var(--soft); font-size: 16px; }
 .goalavo .absence-team h3 :is(.logo, .crest) { flex-shrink: 0; width: 22px; height: 22px; }
@@ -755,13 +746,14 @@ footer p { margin: 0 0 8px; }
 .goalavo .season-stats dt { color: var(--muted); font-size: 14px; }
 .goalavo .season-stats dd { margin: 0; font-size: 19px; font-weight: 700; }
 .goalavo .plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 24px; }
-.goalavo .plan-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.goalavo .plan-card { display: flex; flex-direction: column; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .goalavo .plan-card h2, .goalavo .plan-card h3, .goalavo .plan-card p { margin: 0 0 6px; }
 .goalavo .plan-price { font-size: 24px; font-weight: 700; }
 .goalavo .plan-price small { font-size: 14px; font-weight: 500; }
 .goalavo .active-plan { border-color: var(--green); }
 .goalavo .plan-current, .goalavo .balance { color: var(--green); }
-.goalavo .plan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.goalavo .plan-actions { display: grid; grid-auto-rows: 1fr; gap: 8px; margin-top: auto; padding-top: 12px; }
+.goalavo .plan-actions button, .goalavo .credit-pack .primary { width: 100%; min-height: 46px; justify-content: center; }
 .goalavo .credit-pack .primary { margin-top: 8px; }
 .goalavo .shop-availability { padding: 12px 14px; border-inline-start: 3px solid var(--green); border-radius: 8px; background: var(--card); }
 .goalavo :is(.plan-actions, .credit-pack) button:disabled { border-color: var(--line); background: var(--soft); color: var(--muted); cursor: default; opacity: 1; }
