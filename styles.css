@@ -738,6 +738,113 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo .season-schedule .season-fixtures { margin: 0; }
 .goalavo .season-fixtures h3 { margin: 0 0 10px; font-size: 17px; }
+.goalavo .club-schedule-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 14px;
+}
+.goalavo .club-schedule-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  order: 0;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--soft);
+}
+.goalavo .club-schedule-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.goalavo .club-schedule-tabs a:hover { background: var(--hover); }
+.goalavo .club-schedule-tabs a[aria-current="page"] { color: var(--on-accent); background: var(--green); }
+.goalavo .club-schedule-league { color: var(--muted); font-size: 14px; }
+.goalavo #club-matchdays .season-schedule { margin-top: 0; }
+.goalavo .club-schedule-list { overflow: hidden; }
+.goalavo .club-schedule-list h2 { background: color-mix(in srgb, var(--soft) 48%, var(--card)); }
+.goalavo .club-fixture {
+  grid-template-columns: 54px minmax(0, 1fr);
+  min-height: 59px;
+  padding-block: 9px;
+}
+.goalavo .club-fixture:focus-visible { outline-offset: -2px; }
+.goalavo .club-fixture .fixture-time { border-inline-end: 1px solid var(--row-line); }
+.goalavo .club-fixture .fixture-time small { color: var(--ink); font-size: 13px; font-weight: 600; }
+.goalavo .club-fixture .status { font-size: 12px; font-weight: 600; }
+.goalavo .club-fixture-details { display: grid; gap: 3px; min-width: 0; }
+.goalavo .club-fixture-context {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.goalavo .club-fixture-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.goalavo .club-fixture-pair:not(:has(.club-fixture-score)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.goalavo .club-fixture-team {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: .94em;
+  line-height: 1.24;
+}
+.goalavo .club-fixture-team:first-child { flex-direction: row-reverse; text-align: right; }
+.goalavo .club-fixture-team :is(.crest, img.logo) { width: 20px; height: 20px; flex-basis: 20px; }
+.goalavo .club-fixture-score {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 46px;
+  min-height: 26px;
+  padding-inline: 5px;
+  border-radius: 7px;
+  background: var(--soft);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.goalavo .club-fixture-score > span, .goalavo .club-fixture-score .dash, .goalavo .club-fixture-score.is-pending { color: var(--muted); }
+.goalavo .club-fixture-score.is-pending { background: transparent; }
+@media (max-width: 540px) {
+  .goalavo .matchday-games .club-fixture { grid-template-columns: 43px minmax(0, 1fr); padding-inline: 10px; }
+}
+@container fixture (max-width: 390px) {
+  .goalavo .club-fixture-pair { gap: 5px; }
+  .goalavo .club-fixture-team { gap: 5px; font-size: .87em; }
+  .goalavo .club-fixture-team :is(.crest, img.logo) { width: 17px; height: 17px; flex-basis: 17px; }
+  .goalavo .club-fixture-score { min-width: 36px; padding-inline: 4px; }
+}
+@container fixture (max-width: 360px) {
+  .goalavo .club-fixture-context { text-align: left; }
+  .goalavo .club-fixture-pair { grid-template-columns: minmax(0, 1fr) max-content; }
+  .goalavo .club-fixture-pair:not(:has(.club-fixture-score)) { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .goalavo .club-fixture-pair .club-fixture-team { grid-column: 1; text-align: left; }
+  .goalavo .club-fixture-team:first-child { flex-direction: row; }
+  .goalavo .club-fixture-score { grid-column: 2; grid-row: 1 / span 2; }
+}
+.compact-matches .goalavo .club-fixture { min-height: 51px; }
 .goalavo .matchday-phase { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-bottom: 12px; color: var(--muted); font-size: 15px; }
 .goalavo .matchday-phase select { min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
 .goalavo .matchday-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-bottom: 14px; }

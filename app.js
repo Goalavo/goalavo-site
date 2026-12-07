@@ -424,19 +424,33 @@
     const score = match.score?.[side];
     return score == null ? '<b class="dash">–</b>' : `<b>${esc(score)}</b>`;
   }
-  function fixture(match, timeDetail = "") {
+  function fixture(match, timeDetail = "", clubContext) {
     const live = liveStates.has(match.status);
     const status = statusLabel(match);
     const date = timeDetail === true ? new Date(match.kickoff) : null;
     const time = timeDetail === "kickoff" ? kickoff(match) : "";
     const detail = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) :
       time && time !== status ? time : "";
-    return `<a class="fixture" data-route href="${esc(fixturePath(match))}">
+    const team = (name, logo) => `${settings.hideTeamLogos ? "" : crest(logo, name)}<span class="fixture-team">${esc(name)}</span>`;
+    const home = team(match.home, match.homeLogo);
+    const away = team(match.away, match.awayLogo);
+    const clubLayout = clubContext !== undefined;
+    const hasScore = match.score?.[0] != null || match.score?.[1] != null;
+    return `<a class="fixture${clubLayout ? " club-fixture" : ""}" data-route href="${esc(fixturePath(match))}">
       <span class="fixture-time">${detail ? `<small>${esc(detail)}</small>` : ""}<span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(status)}</span></span>
-      <span class="sides">
-        <span class="side">${settings.hideTeamLogos ? "" : crest(match.homeLogo, match.home)}<span class="fixture-team">${esc(match.home)}</span>${settings.hideScores ? "" : scoreCell(match, 0)}</span>
-        <span class="side">${settings.hideTeamLogos ? "" : crest(match.awayLogo, match.away)}<span class="fixture-team">${esc(match.away)}</span>${settings.hideScores ? "" : scoreCell(match, 1)}</span>
-      </span>
+      ${clubLayout ? `<span class="club-fixture-details">
+        ${clubContext ? `<small class="club-fixture-context">${esc(clubContext)}</small>` : ""}
+        <span class="club-fixture-pair">
+          <span class="club-fixture-team">${home}</span>
+          ${settings.hideScores ? "" : hasScore ?
+            `<span class="club-fixture-score">${scoreCell(match, 0)}<span>:</span>${scoreCell(match, 1)}</span>` :
+            '<span class="club-fixture-score is-pending" aria-hidden="true">–</span>'}
+          <span class="club-fixture-team">${away}</span>
+        </span>
+      </span>` : `<span class="sides">
+        <span class="side">${home}${settings.hideScores ? "" : scoreCell(match, 0)}</span>
+        <span class="side">${away}${settings.hideScores ? "" : scoreCell(match, 1)}</span>
+      </span>`}
     </a>`;
   }
   function adsAllowed() {
@@ -1269,10 +1283,11 @@
     const next = matches.filter(({ match }) => !finishedMatches.has(match.status))
       .sort((a, b) => Date.parse(a.match.kickoff) - Date.parse(b.match.kickoff));
     return `<div class="season-schedule">${[["Anstehende Spiele", next], ["Ergebnisse", completed]].map(([label, games]) =>
-      games.length ? `<section class="sheet matchday-games"><h2>${label}</h2>${games.map(({ competition, match }) => {
+      games.length ? `<section class="sheet matchday-games club-schedule-list"><h2>${label}</h2>${games.map(({ competition, match }) => {
         const round = String(match.round || "").trim() ? scheduleRound(match, competition.id, new Date(match.kickoff)).title : "";
-        return `<section class="matchday-date"><h3>${[competition.name || leagueName(match), round].filter(Boolean).map(esc).join(" · ")}</h3>
-          ${fixture(match, true)}</section>`;
+        const name = competition.name || leagueName(match);
+        const context = schedules.length > 1 || !round ? [name, round].filter(Boolean).join(" · ") : round;
+        return fixture(match, true, context);
       }).join("")}</section>` : "").join("")}</div>`;
   }
 
@@ -1415,7 +1430,7 @@
         <h2 id="selected-matchday" tabindex="-1">${esc(round.title)}</h2>
         ${[...round.days].map(([day, games]) => `<section class="matchday-date">
           ${round.key === day ? "" : `<h3><time datetime="${day}">${esc(longMatchDate.format(dateFromKey(day)))}</time></h3>`}
-          ${games.map(match => fixture(match, "kickoff")).join("")}
+          ${games.map(match => fixture(match, "kickoff", tab === "verein" ? "" : undefined)).join("")}
         </section>`).join("")}
       </section>`;
     const strip = slot.querySelector(".matchday-strip");
@@ -1726,14 +1741,20 @@
     if (selected && scheduleView?.tab === "verein" && scheduleView.slot.isConnected && scheduleView.base.liga === competition) {
       return renderMatchdaySchedule(scheduleView, phaseKey, roundKey);
     }
-    const focusFilter = document.activeElement?.id === "club-schedule-competition";
-    slot.innerHTML = schedules.length ? `<label class="matchday-phase">Wettbewerb
-      <select id="club-schedule-competition" data-club="${id}">
-        <option value="">Alle Wettbewerbe</option>
-        ${schedules.map(({ competition, matches }) => `<option value="${esc(competition.id)}" ${competition.id === selected?.competition.id ? "selected" : ""}>${esc(competition.name || leagueName(matches[0]))}</option>`).join("")}
-      </select></label><div id="club-matchdays"></div>` : "";
-    if (focusFilter) slot.querySelector("#club-schedule-competition")?.focus({ preventScroll: true });
-    const base = { id: "api-football:" + id, ansicht: "spiele", liga: selected?.competition.id };
+    const focusFilter = slot.querySelector(".club-schedule-tabs")?.contains(document.activeElement);
+    const base = { id: "api-football:" + id, ansicht: "spiele" };
+    const single = schedules.length === 1 ? schedules[0] : null;
+    const roundView = single?.competition.kind === "cup" ? "Nach Runde" : "Nach Spieltag";
+    const filterLink = (entry, label) => `<a data-route href="${esc(routePath("verein", { ...base, liga: entry?.competition.id }))}"
+      ${entry === selected ? 'aria-current="page"' : ""}>${esc(label)}</a>`;
+    slot.innerHTML = schedules.length ? `<div class="club-schedule-toolbar">
+      <nav class="club-schedule-tabs" aria-label="Spielplan filtern">
+        ${filterLink(undefined, "Alle Spiele")}
+        ${schedules.map(entry => filterLink(entry, single ? roundView : entry.competition.name || leagueName(entry.matches[0]))).join("")}
+      </nav>
+      ${single ? `<span class="club-schedule-league">${esc(single.competition.name || leagueName(single.matches[0]))}</span>` : ""}
+    </div><div id="club-matchdays"></div>` : "";
+    if (focusFilter) slot.querySelector('.club-schedule-tabs [aria-current="page"]')?.focus({ preventScroll: true });
     if (!selected) {
       const path = routePath("verein", base);
       if (location.pathname + location.search !== path) history.replaceState(null, "", path);
@@ -1741,7 +1762,7 @@
       return;
     }
     scheduleView = {
-      slot: slot.querySelector("#club-matchdays"), tab: "verein", base,
+      slot: slot.querySelector("#club-matchdays"), tab: "verein", base: { ...base, liga: selected.competition.id },
       phases: competitionSchedule(selected.matches, competition, selected.playoffs),
     };
     renderMatchdaySchedule(scheduleView, phaseKey, roundKey);
@@ -2326,9 +2347,6 @@
   document.addEventListener("change", (event) => {
     if (event.target.id === "schedule-phase" && scheduleView?.slot.contains(event.target)) {
       return navigate(scheduleView.tab, { ...scheduleView.base, phase: event.target.value });
-    }
-    if (event.target.id === "club-schedule-competition") {
-      return navigate("verein", { id: "api-football:" + event.target.dataset.club, ansicht: "spiele", liga: event.target.value });
     }
     if (event.target.id === "table-season") {
       const panel = event.target.dataset.view;
