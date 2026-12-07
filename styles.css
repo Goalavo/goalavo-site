@@ -638,6 +638,10 @@ footer p { margin: 0 0 8px; }
 .goalavo .plan-price small { font-size: 14px; font-weight: 500; }
 .goalavo .active-plan { border-color: var(--green); }
 .goalavo .plan-current, .goalavo .balance { color: var(--green); }
+.goalavo .plan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.goalavo .credit-pack .primary { margin-top: 8px; }
+.goalavo .payment-status:empty { display: none; }
+.goalavo .payment-status { padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .goalavo a.primary, .goalavo a.back { display: inline-flex; align-items: center; text-decoration: none; }
 .goalavo .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .goalavo .setting-row input { flex: 0 0 auto; width: 20px; height: 20px; accent-color: var(--green); }

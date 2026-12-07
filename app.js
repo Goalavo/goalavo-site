@@ -50,6 +50,8 @@
   const settingsKey = "goalavo-web-settings";
   const xHost = "https://platform.twitter.com";
   const postImages = new Map();
+  const checkoutRequests = new Map();
+  const checkoutId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const liveStates = new Set(["1H", "2H", "HT", "ET", "BT", "P", "LIVE", "INT"]);
   const featured = [
     ["Germany", "Bundesliga"],
@@ -91,6 +93,7 @@
     ["Mexico", "Liga MX"],
     ["Brazil", "Serie A"],
     ["Argentina", "Liga Profesional Argentina"],
+    ["Argentina", "Copa Argentina"],
   ];
   const countryNames = {
     Germany: "Deutschland", England: "England", Spain: "Spanien", Italy: "Italien", France: "Frankreich",
@@ -295,6 +298,7 @@
     state.session = session;
     state.overview = null;
     state.accountRequest = null;
+    checkoutRequests.clear();
     if (session) localStorage.setItem("goalavo-session", JSON.stringify(session));
     else localStorage.removeItem("goalavo-session");
     applyAppearance();
@@ -1203,6 +1207,14 @@
     if (previousId && !competitions.some(entry => entry.id === previousId)) {
       competitions.push({ id: previousId, name: recent?.name, kind: recent?.kind, year, groups: [] });
     }
+    const nationalCups = catalog.filter(entry => entry.kind === "cup" && entry.country === club.country &&
+      featured.some(([country, name]) => country === entry.country && name === entry.name) &&
+      !competitions.some(known => known.id === entry.id));
+    const cupSchedules = await Promise.allSettled(nationalCups.map(async entry => {
+      const matches = (await competitionMatches(entry.id, year)).filter(match => [match.homeId, match.awayId].some(key => providerId(key) === id));
+      return { ...entry, matches, year, groups: [] };
+    }));
+    competitions.push(...cupSchedules.flatMap(result => result.status === "fulfilled" && result.value.matches.length ? [result.value] : []));
     return { competitions, tables };
   }
   const clubCompetitionCache = new Map();
@@ -1265,7 +1277,7 @@
         return;
       }
       const clubGames = async () => {
-        const lists = await Promise.allSettled(competitions.map(entry => competitionMatches(entry.id, entry.year)));
+        const lists = await Promise.allSettled(competitions.map(entry => entry.matches || competitionMatches(entry.id, entry.year)));
         const matches = lists.flatMap(result => result.status === "fulfilled" ? result.value : []);
         if (!matches.length && lists.some(result => result.status === "rejected")) {
           throw new Error("Die Spiele konnten gerade nicht geladen werden.");
@@ -1282,9 +1294,14 @@
         <a class="result-row" data-route href="${routePath("tabelle", { liga: entry.id, saison: entry.year, ansicht: entry.groups.length ? "" : "spiele" })}">
           ${entry.image ? crest(httpsUrl(entry.image)?.href, entry.name) : ""}
           <span><strong>${esc(entry.name || "Wettbewerb " + entry.id.split("-").pop())}</strong><small>${entry.groups.length ? "Tabelle" : "Spiele"} · ${entry.year}</small></span>
-        </a>`).join("")}</section><div id="club-coach"></div>`;
-      const recent = (await clubGames()).filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff))[0];
-      if (!recent || !activeView(revision)) return;
+        </a>`).join("")}</section><div id="club-coach"></div><div id="club-form"></div>`;
+      const lastGames = (await clubGames()).filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff)).slice(0, 5);
+      if (!activeView(revision) || !lastGames.length) return;
+      slot.querySelector("#club-form").innerHTML = `<section class="sheet season-fixtures">
+        <h2>Letzte Spiele</h2>${lastGames.map(match => fixture(match, true)).join("")}
+        <p><a class="source-link" data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: "spiele" })}">Alle Spiele</a></p>
+      </section>`;
+      const recent = lastGames[0];
       const { data } = await call("/v1/live/matches/" + providerId(recent.id) + "/details", {}, null);
       if (!activeView(revision)) return;
       const lineup = data?.lineups?.find(team => providerId(team.teamId) === id);
@@ -1374,30 +1391,118 @@
   async function showPlans() {
     const revision = ++viewRevision;
     view.innerHTML = '<section class="page-section"><h1>Tarife und Credits</h1><p role="status">Tarife werden geladen.</p></section>';
-    if (state.session && !state.overview) await loadAccount();
+    if (state.session) await loadAccount();
     if (!activeView(revision)) return;
+    const query = new URLSearchParams(location.search);
+    const purchase = query.get("kauf");
+    const canceled = query.get("vorgang");
+    renderPlans(purchase === "abgebrochen" ? "Der Kauf wurde abgebrochen." : "");
+    if (state.session && checkoutId.test(purchase || "")) {
+      void confirmCheckout(purchase, revision);
+    } else if (state.session && purchase === "abgebrochen" && checkoutId.test(canceled || "")) {
+      void cancelCheckout(canceled, revision);
+    }
+  }
+  function renderPlans(notice = "") {
     const remaining = state.overview?.credits?.remaining;
+    const web = state.overview?.billing?.web;
+    const products = new Map(web?.available && Array.isArray(web.products) ? web.products.map(product => [product.id, product.cents]) : []);
+    const canSubscribe = state.session?.profile?.plan === "free";
+    const buyButton = (id, cents, label, style = "primary") => products.get(id) === cents ?
+      `<button class="${style}" type="button" data-web-purchase="${id}">${label}</button>` : "";
     const plans = [
-      ["Free", "0 €", "", 12, "Mit Werbung"],
-      ["Pro", "6,99 €", "69,99 € im Jahr", 75, "Werbefrei"],
-      ["Elite", "11,99 €", "119,99 € im Jahr", 150, "Werbefrei"],
+      ["Free", 0, 0, 12, "Mit Werbung"],
+      ["Pro", 699, 6999, 75, "Werbefrei"],
+      ["Elite", 1199, 11999, 150, "Werbefrei"],
     ];
-    const packs = [[15, "2,49 €"], [40, "4,99 €"], [100, "10,99 €"]];
+    const packs = [[15, 249], [40, 499], [100, 1099]];
+    const price = cents => (cents / 100).toLocaleString("de-DE", {
+      style: "currency", currency: "EUR", minimumFractionDigits: cents ? 2 : 0,
+    });
     view.innerHTML = `<section class="page-section"><h1>Tarife und Credits</h1>
       ${Number.isFinite(remaining) ? `<p class="balance"><strong>${remaining.toLocaleString("de-DE")} Credits verfügbar</strong></p>` : ""}
-      ${!state.session ? '<p><a data-route href="/profil/">Anmelden</a>, um deinen Credit-Stand zu sehen.</p>' : ""}
+      ${!state.session ? '<p><a data-route href="/profil/?weiter=tarife">Anmelden</a>, um deinen Credit-Stand zu sehen.</p>' : ""}
+      ${web?.mode === "test" ? '<p class="banner">Stripe-Testmodus. Verwende eine Testkarte.</p>' : ""}
+      <p class="payment-status" id="payment-status" role="status">${esc(notice)}</p>
       <div class="plans-grid">${plans.map(([name, monthly, yearly, credits, ads]) => {
         const active = name.toLowerCase() === state.session?.profile?.plan;
+        const key = name.toLowerCase();
         return `<article class="plan-card${active ? " active-plan" : ""}"><h2>${name}</h2>
           ${active ? '<p class="plan-current">Dein Tarif</p>' : ""}
-          <p class="plan-price">${monthly} <small>pro Monat</small></p>${yearly ? `<p>${yearly}</p>` : ""}
-          <p>${credits} Credits im Monat · ${ads}</p></article>`;
+          <p class="plan-price">${price(monthly)} <small>pro Monat</small></p>${yearly ? `<p>${price(yearly)} im Jahr</p>` : ""}
+          <p>${credits} Credits im Monat · ${ads}</p>
+          ${canSubscribe && monthly && products.size ? `<div class="plan-actions">${buyButton(key + "-monthly", monthly, "Monatsabo wählen")}
+            ${buyButton(key + "-annual", yearly, "Jahresabo wählen", "favorite-button")}</div>` : ""}</article>`;
       }).join("")}</div>
       <h2>Credits nachkaufen</h2>
-      <div class="plans-grid">${packs.map(([credits, price]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3><p class="plan-price">${price}</p></article>`).join("")}</div>
-      <p>Abos und Credit-Pakete werden über Google Play in der Android-App verwaltet.</p>
+      <div class="plans-grid">${packs.map(([credits, cents]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3>
+        <p class="plan-price">${price(cents)}</p>${buyButton("credits-" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
+      ${web?.canManage ? '<p><button class="favorite-button" type="button" data-web-portal>Web-Abo und Rechnungen verwalten</button></p>' : ""}
+      <p>${products.size ? "Mit Stripe bezahlte Käufe gelten für dein Goalavo-Konto. Google-Play-Abos verwaltest du in der Android-App." :
+        "Abos und Credit-Pakete werden über Google Play in der Android-App verwaltet."}</p>
       <a class="primary" href="${playStore}" target="_blank" rel="noopener noreferrer">Goalavo bei Google Play</a>
     </section>`;
+  }
+  async function beginCheckout(button) {
+    const revision = viewRevision;
+    const productId = button.dataset.webPurchase;
+    const controls = [...view.querySelectorAll("[data-web-purchase], [data-web-portal]")];
+    if (!state.session?.token || button.disabled) return;
+    const status = view.querySelector("#payment-status");
+    for (const control of controls) control.disabled = true;
+    status.textContent = "Stripe wird geöffnet.";
+    try {
+      if (productId && !checkoutRequests.has(productId)) checkoutRequests.set(productId, crypto.randomUUID());
+      const { url } = await call(productId ? "/v1/account/web-checkout" : "/v1/account/web-billing-portal", {
+        method: "POST",
+        body: JSON.stringify(productId ? { productId, requestId: checkoutRequests.get(productId) } : {}),
+      });
+      if (!activeView(revision)) return;
+      const target = httpsUrl(url);
+      if (target?.host !== (productId ? "checkout.stripe.com" : "billing.stripe.com")) {
+        throw new Error("Stripe ist gerade nicht verfügbar.");
+      }
+      location.assign(target.href);
+    } catch (error) {
+      if (!activeView(revision)) return;
+      if (productId && /abgeschlossen oder abgelaufen/.test(error.message)) checkoutRequests.delete(productId);
+      status.textContent = error.message;
+      for (const control of controls) control.disabled = false;
+    }
+  }
+  async function confirmCheckout(id, revision, attempts = 0) {
+    if (!activeView(revision)) return;
+    const status = view.querySelector("#payment-status");
+    if (!status) return;
+    status.textContent = "Zahlungsbestätigung wird geprüft.";
+    try {
+      const purchase = await call("/v1/account/web-checkout/" + id);
+      if (!activeView(revision)) return;
+      if (purchase.status === "confirmed") {
+        await loadAccount();
+        if (activeView(revision)) renderPlans("Zahlung bestätigt. Dein Goalavo-Konto wurde aktualisiert.");
+      } else if (purchase.status === "expired") {
+        status.textContent = "Der Checkout ist abgelaufen.";
+      } else if (attempts < 5) {
+        setTimeout(() => void confirmCheckout(id, revision, attempts + 1), 2000);
+      } else {
+        status.textContent = "Die Bestätigung steht noch aus. Lade diese Seite später erneut.";
+      }
+    } catch (error) {
+      if (activeView(revision)) status.textContent = error.message;
+    }
+  }
+  async function cancelCheckout(id, revision) {
+    try {
+      const { status } = await call("/v1/account/web-checkout/" + id + "/cancel", { method: "POST" });
+      if (!activeView(revision)) return;
+      if (status === "pending" || status === "confirmed") void confirmCheckout(id, revision);
+    } catch (error) {
+      if (activeView(revision)) {
+        const status = view.querySelector("#payment-status");
+        if (status) status.textContent = error.message;
+      }
+    }
   }
 
   async function showAccount() {
@@ -1651,6 +1756,8 @@
     }
     const favorite = target.closest("[data-favorite-team]");
     if (favorite) return switchFavorite(favorite);
+    const checkout = target.closest("[data-web-purchase], [data-web-portal]");
+    if (checkout) return beginCheckout(checkout);
     if (target.closest("[data-more-favorites]")) {
       state.favoriteLimit += 18;
       return showHome();
@@ -1787,6 +1894,7 @@
         saveSession({ token: result.token, profile: result.profile });
         if (activeView(revision)) {
           state.error = "";
+          if (new URLSearchParams(location.search).get("weiter") === "tarife") return navigate("tarife");
           await showAccount();
         }
       } catch (error) {
