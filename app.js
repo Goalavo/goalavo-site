@@ -687,7 +687,8 @@
     const coach = nameOf(team.coach);
     return `<div class="pitch-wrap"><h2>${esc(team.team)}${team.formation ? ` <small>${esc(team.formation)}</small>` : ""}</h2>
       ${coach ? `<div class="coach-card">${crest(httpsUrl(team.coachPhoto || team.coach?.photo)?.href, coach)}<span><small>Trainer</small><strong>${esc(coach)}</strong></span></div>` : ""}
-      ${pitch || list("Startelf", starters)}${list("Bank", team.substitutes)}</div>`;
+      <div class="lineup-starters">${pitch || list("Startelf", starters) || '<p class="empty">Keine Startelf verfügbar.</p>'}</div>
+      <div class="lineup-reserves">${list("Bank", team.substitutes)}</div></div>`;
   }
   function playerEntry(player, className, markup) {
     const id = providerId(player.id);
@@ -1096,9 +1097,20 @@
     const { data } = await call(`/v1/live/competitions/${id}/statistics?season=${year}&metric=standings`, {}, null);
     return standingGroups(data);
   }
-  async function competitionMatches(id, year) {
-    const { data } = await call(`/v1/live/competitions/${id}/matches?season=${year}`, {}, null);
-    return Array.isArray(data) ? data.filter(match => providerId(match.id) && dateFromKey(match.kickoff?.slice(0, 10))) : [];
+  const competitionMatchCache = new Map();
+  function competitionMatches(id, year) {
+    const key = id + ":" + year;
+    const cached = competitionMatchCache.get(key);
+    if (cached?.expires > Date.now()) return cached.promise;
+    const request = { expires: Date.now() + 60_000 };
+    request.promise = call(`/v1/live/competitions/${id}/matches?season=${year}`, {}, null)
+      .then(({ data }) => Array.isArray(data) ? data.filter(match => providerId(match.id) && dateFromKey(match.kickoff?.slice(0, 10))) : [])
+      .catch(error => {
+        if (competitionMatchCache.get(key) === request) competitionMatchCache.delete(key);
+        throw error;
+      });
+    competitionMatchCache.set(key, request);
+    return request.promise;
   }
   const finishedMatches = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
 
@@ -1106,8 +1118,64 @@
     if (!matches.length) return '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
     const completed = matches.filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff));
     const next = matches.filter(match => !finishedMatches.has(match.status)).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-    return [["Anstehende Spiele", next], ["Ergebnisse", completed]].map(([label, games]) =>
-      games.length ? `<section class="sheet season-fixtures"><h2>${label}</h2>${games.map(match => fixture(match, true)).join("")}</section>` : "").join("");
+    return `<div class="season-schedule">${[["Anstehende Spiele", next], ["Ergebnisse", completed]].map(([label, games]) =>
+      games.length ? `<section class="sheet season-fixtures"><h2>${label}</h2>${games.map(match => fixture(match, true)).join("")}</section>` : "").join("")}</div>`;
+  }
+
+  const knockoutRounds = [
+    [/\b(?:round of 128|64th finals?)\b/i, "Runde der letzten 128"],
+    [/\b(?:round of 64|32nd finals?)\b/i, "Runde der letzten 64"],
+    [/\b(?:round of 32|16th finals?|sixteenth.finals?)\b/i, "Sechzehntelfinale"],
+    [/\b(?:round of 16|8th finals?|eighth.finals?|achtelfinale|octavos|oitavas)\b/i, "Achtelfinale"],
+    [/\b(?:quarter[ -]?finals?|viertelfinale|cuartos|quartas)\b/i, "Viertelfinale"],
+    [/\b(?:semi[ -]?finals?|semifinais|halbfinale)\b/i, "Halbfinale"],
+    [/\b(?:third[ -]place|3rd[ -]place|spiel um platz 3)\b/i, "Spiel um Platz 3"],
+    [/(?:^|\s[-–]\s)(?:finals?|finale)(?:$|\s[-–]\s)/i, "Finale"],
+  ];
+  const playoffPhaseNames = new Map([
+    ["apertura", "Apertura"], ["clausura", "Clausura"],
+    ["championship round", "Meisterrunde"], ["championship group", "Meisterrunde"],
+    ["relegation round", "Abstiegsrunde"], ["relegation group", "Abstiegsrunde"],
+    ["promotion round", "Aufstiegsrunde"], ["promotion play-offs", "Aufstiegsplayoffs"],
+    ["conference league group", "Conference-League-Runde"], ["conference league play-offs", "Conference-League-Playoffs"],
+  ]);
+  const playoffGroup = /\b(?:play[ -]?offs?|play[ -]?outs?|knock[ -]?outs?|relegation|promotion|championship (?:round|group|stage|series)|title group|(?:europa|conference) league group|abstiegsrunde|aufstiegsrunde|meisterrunde|liguilla|torneo reducido|barrages?|[cq]uadrangulares?)\b/i;
+
+  function playoffRounds(matches, competition) {
+    const phases = new Map();
+    const seenPhases = new Set();
+    let currentPhase;
+    for (const match of [...matches].sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff))) {
+      const source = String(match.round || "").trim();
+      const parts = source.split(/\s+[-–]\s+/);
+      const prefix = parts.length > 1 ? parts[0] : "";
+      const key = prefix.toLowerCase();
+      const explicitPhase = playoffPhaseNames.get(key) || (competition === "api-football-league-128" &&
+        ({ "1st phase": "Apertura", "2nd phase": "Clausura" })[key]);
+      if (explicitPhase && !seenPhases.has(explicitPhase)) {
+        seenPhases.add(explicitPhase);
+        currentPhase = explicitPhase;
+      }
+      const knockout = knockoutRounds.find(([pattern]) => pattern.test(source))?.[1];
+      if (!knockout && !playoffGroup.test(source)) continue;
+      const phase = explicitPhase || (prefix && playoffGroup.test(prefix) ? prefix : "") ||
+        (competition === "api-football-league-128" ? currentPhase : "") || "";
+      const last = parts.at(-1);
+      const round = knockout || (parts.length > 1 && /^\d+$/.test(last) ? "Spieltag " + last : source);
+      if (!phases.has(phase)) phases.set(phase, new Map());
+      const rounds = phases.get(phase);
+      if (!rounds.has(round)) rounds.set(round, []);
+      rounds.get(round).push(match);
+    }
+    return [...phases].reverse();
+  }
+
+  function playoffHtml(phases) {
+    if (!phases.length) return '<p class="empty">Für diese Saison sind keine Playoff-Spiele verfügbar.</p>';
+    return phases.map(([phase, rounds]) => `<section class="playoff-phase"><h2>${esc(phase || "Playoffs")}</h2>
+      <div class="season-schedule">${[...rounds].map(([label, games]) => `<section class="sheet season-fixtures">
+        <h3>${esc(label)}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>
+    </section>`).join("");
   }
 
   async function showLeague(value, selected, requestedPanel) {
@@ -1125,13 +1193,21 @@
       const season = seasons.find(entry => String(entry.year) === selected) || seasons.find(entry => entry.current) || seasons[0];
       if (!season) return showRouteMessage("Tabelle", "Für diesen Wettbewerb sind keine Saisons verfügbar.", routePath("suche"));
       const entry = catalog.find(competition => competition.id === id);
-      const groups = requestedPanel === "spiele" || entry?.kind === "cup" ? [] : await competitionStandings(id, season.year);
-      const panel = groups.length ? "tabelle" : "spiele";
-      const path = (view, year = season.year) => routePath("tabelle", { liga: id, saison: year, ansicht: view === "spiele" ? view : "" });
+      const matchesRequest = competitionMatches(id, season.year).then(matches => ({ matches }), error => ({ error }));
+      const groups = requestedPanel === "spiele" || requestedPanel === "playoffs" || entry?.kind === "cup"
+        ? [] : await competitionStandings(id, season.year);
+      const panel = requestedPanel === "playoffs" ? "playoffs" : groups.length ? "tabelle" : "spiele";
+      const panelLink = (panelId, label) => `<a data-route href="${routePath("tabelle", { liga: id, saison: season.year, ansicht: panelId === "tabelle" ? "" : panelId })}"
+        ${panel === panelId ? 'aria-current="page"' : ""}>${label}</a>`;
+      const path = routePath("tabelle", { liga: id, saison: season.year, ansicht: panel === "tabelle" ? "" : panel });
       if (!activeView(revision)) return;
-      if (location.pathname + location.search !== path(panel)) history.replaceState(null, "", path(panel));
-      const matches = panel === "spiele" ? await competitionMatches(id, season.year) : [];
+      if (location.pathname + location.search !== path) history.replaceState(null, "", path);
+      const { matches = [], error } = panel === "tabelle" ? {} : await matchesRequest;
       if (!activeView(revision)) return;
+      if (error) throw error;
+      const playoffs = playoffRounds(matches, id);
+      const hasPlayoffs = playoffs.length && (entry?.kind !== "cup" ||
+        playoffs.reduce((count, [, rounds]) => count + [...rounds.values()].reduce((total, games) => total + games.length, 0), 0) < matches.length);
       const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
       view.innerHTML = `<section class="page-section league-page"><header class="entity-header">
         ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
@@ -1140,8 +1216,15 @@
           ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
         </select></label>
       </header>
-      ${entry?.kind !== "cup" ? `<div class="panels"><a data-route href="${path("tabelle")}" ${panel === "tabelle" ? 'aria-current="page"' : ""}>Tabelle</a><a data-route href="${path("spiele")}" ${panel === "spiele" ? 'aria-current="page"' : ""}>Spiele</a></div>` : ""}
-      ${groups.length ? `<div class="sheet">${tableHtml(groups, id)}</div>` : competitionGames(matches)}</section>`;
+      ${entry?.kind !== "cup" || hasPlayoffs || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
+        ${entry?.kind !== "cup" ? panelLink("tabelle", "Tabelle") : ""}${panelLink("spiele", "Spiele")}
+        ${hasPlayoffs || panel === "playoffs" ? panelLink("playoffs", "Playoffs") : ""}</div>` : ""}
+      ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs) : competitionGames(matches)}</section>`;
+      if (panel === "tabelle") void matchesRequest.then(({ matches }) => {
+        if (activeView(revision) && matches && playoffRounds(matches, id).length) {
+          view.querySelector(".competition-panels")?.insertAdjacentHTML("beforeend", panelLink("playoffs", "Playoffs"));
+        }
+      });
     } catch (error) {
       if (activeView(revision)) showRouteMessage("Tabelle", error.message, routePath("suche"));
     }
@@ -1831,7 +1914,8 @@
   }, { signal });
   document.addEventListener("change", (event) => {
     if (event.target.id === "table-season") {
-      return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: event.target.dataset.view === "spiele" ? "spiele" : "" });
+      const panel = event.target.dataset.view;
+      return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
     }
     const setting = event.target.dataset?.setting;
     if (setting) return saveSetting(event.target);

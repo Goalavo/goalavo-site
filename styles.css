@@ -422,16 +422,26 @@ footer p { margin: 0 0 8px; }
 .goalavo .badge.yellow { background: #e2b431; color: #1c1915; }
 .goalavo .badge.red { background: var(--loss); color: #fff; }
 .goalavo .badge.sub { background: var(--soft); color: var(--ink); }
-.goalavo .pitches { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.goalavo .pitches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .goalavo .pitch-wrap { min-width: 0; max-width: 100%; }
 .goalavo .pitch-wrap h2 { margin: 0 0 8px; font-size: 18px; }
 .goalavo .pitch-wrap h2 small { color: var(--muted); font-weight: 500; margin-inline-start: 4px; }
+@media (min-width: 721px) {
+  .goalavo .pitches { row-gap: 0; }
+  .goalavo .pitch-wrap { display: grid; grid-row: span 4; grid-template-rows: subgrid; }
+  .goalavo .pitch-wrap > h2 { grid-row: 1; }
+  .goalavo .pitch-wrap > .coach-card { grid-row: 2; }
+  .goalavo .lineup-starters { grid-row: 3; display: grid; }
+  .goalavo .lineup-reserves { grid-row: 4; }
+}
 .goalavo .coach-card { display: flex; align-items: center; gap: 10px; min-height: 58px; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .goalavo .coach-card .logo, .goalavo .coach-card .crest { width: 38px; height: 38px; border-radius: 50%; background: var(--soft); }
 .goalavo .coach-card small, .goalavo .coach-card strong { display: block; line-height: 1.25; }
 .goalavo .coach-card small { color: var(--muted); }
 .goalavo .pitch {
-  background: repeating-linear-gradient(0deg, #176b48 0 52px, #1a714e 52px 104px);
+  position: relative;
+  background: linear-gradient(transparent calc(50% - 1px), rgb(255 255 255 / 22%) 50%, transparent calc(50% + 1px)) center / calc(100% - 16px) 100% no-repeat,
+    repeating-linear-gradient(0deg, #176b48 0 12.5%, #1a714e 12.5% 25%);
   border-radius: 16px;
   padding: 16px 6px;
   display: flex;
@@ -440,7 +450,10 @@ footer p { margin: 0 0 8px; }
   gap: 15px;
   min-height: 360px;
 }
-.goalavo .pitch-row { display: flex; justify-content: space-evenly; gap: 3px; }
+.goalavo .pitch::before, .goalavo .pitch::after { content: ""; position: absolute; pointer-events: none; border: 1px solid rgb(255 255 255 / 22%); }
+.goalavo .pitch::before { inset: 8px; border-radius: 9px; }
+.goalavo .pitch::after { top: 50%; left: 50%; width: 76px; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.goalavo .pitch-row { position: relative; display: flex; justify-content: space-evenly; gap: 3px; }
 .goalavo .pitch-player { display: grid; justify-items: center; align-content: start; gap: 6px; flex: 0 1 82px; min-width: 0; color: #f6f3ec; font-size: 12px; line-height: 1.15; text-align: center; text-decoration: none; }
 .goalavo .pitch-player:hover .pitch-name { text-decoration: underline; }
 .goalavo .pitch-name { min-height: 2lh; overflow-wrap: anywhere; }
@@ -626,6 +639,19 @@ footer p { margin: 0 0 8px; }
 .goalavo .result-row .squad-number { margin-inline-start: auto; }
 .goalavo .club-roster .result-group { margin: 0; }
 .goalavo .club-stadium, .goalavo .season-fixtures { margin-block: 12px; }
+.goalavo .season-schedule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-block: 12px;
+}
+.goalavo .season-schedule .season-fixtures { margin: 0; }
+.goalavo .season-fixtures h3 { margin: 0 0 10px; font-size: 17px; }
+.goalavo .playoff-phase + .playoff-phase { margin-top: 24px; }
+.goalavo .playoff-phase .season-schedule { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.goalavo .playoff-phase .fixture { grid-template-columns: 39px minmax(0, 1fr); gap: 5px; padding-inline: 5px; }
+.goalavo .playoff-phase .side > span:not(.crest) { overflow-wrap: anywhere; }
 .goalavo .club-stadium p { margin: 3px 0 0; }
 .goalavo .season-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .goalavo .season-stats div { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
