@@ -333,9 +333,10 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo .chev { color: var(--muted); font-size: 12px; }
 .goalavo .fixture {
+  container: fixture / inline-size;
   width: 100%;
   display: grid;
-  grid-template-columns: 58px 1fr;
+  grid-template-columns: 58px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
   padding: 9px 12px;
@@ -398,6 +399,18 @@ footer p { margin: 0 0 8px; }
 .goalavo .side > b { margin-inline-start: auto; }
 .goalavo .side b { font-variant-numeric: tabular-nums; font-size: 15px; min-width: 16px; text-align: right; }
 .goalavo .side b.dash { color: #c4baad; font-weight: 500; }
+.goalavo .fixture-team { min-width: 0; overflow-wrap: anywhere; }
+.goalavo .fixture .crest, .goalavo .fixture img.logo { flex: 0 0 22px; }
+@container fixture (min-width: 370px) {
+  .goalavo .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .goalavo .side:first-child { justify-content: flex-end; text-align: right; }
+  .goalavo .side:first-child .fixture-team, .goalavo .side:last-child b { order: -1; }
+  .goalavo .side b { flex: 0 0 22px; margin-inline-start: 0; text-align: center; }
+}
+@container fixture (min-width: 620px) {
+  .goalavo .sides { padding-inline-end: 66px; }
+  .goalavo .side b { flex-basis: 26px; }
+}
 .goalavo img.logo, .goalavo .crest { width: 22px; height: 22px; object-fit: contain; }
 .goalavo .crest {
   display: grid;
@@ -760,13 +773,6 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo .matchday-games .fixture { padding-inline: 16px; }
 .goalavo .matchday-date:last-child .fixture:last-child { border-radius: 0 0 15px 15px; }
-@media (min-width: 721px) {
-  .goalavo .matchday-games .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-inline-end: 66px; }
-  .goalavo .matchday-games .side:first-child { justify-content: flex-end; text-align: right; }
-  .goalavo .matchday-games .side:first-child .fixture-team, .goalavo .matchday-games .side:last-child b { order: -1; }
-  .goalavo .matchday-games .fixture-team { min-width: 0; overflow-wrap: anywhere; }
-  .goalavo .matchday-games .side b { flex: 0 0 26px; margin-inline-start: 0; text-align: center; }
-}
 .goalavo .playoff-phase + .playoff-phase { margin-top: 24px; }
 .goalavo .playoff-phase .season-schedule { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .goalavo .playoff-phase .fixture { grid-template-columns: 39px minmax(0, 1fr); gap: 5px; padding-inline: 5px; }
@@ -810,6 +816,7 @@ footer p { margin: 0 0 8px; }
   background: var(--card);
 }
 .goalavo .bracket-pairing .fixture {
+  container-type: normal;
   height: var(--bracket-game-height);
   grid-template-columns: 43px minmax(0, 1fr);
   padding: 8px 10px;
