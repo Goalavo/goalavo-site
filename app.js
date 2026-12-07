@@ -19,6 +19,8 @@
   const view = document.querySelector("#view");
   const tabBar = document.querySelector("#tabs");
   if (!view || !tabBar) return;
+  const adRails = [...document.querySelectorAll("[data-ad-rail]")];
+  let sideAdsRequest;
 
   const host = location.hostname;
   const API = host === "goalavo.com" || host === "www.goalavo.com"
@@ -311,6 +313,7 @@
     else localStorage.removeItem("goalavo-session");
     applyAppearance();
     drawChrome();
+    void renderSideAds();
   }
   function loadAccount() {
     const token = state.session?.token;
@@ -332,6 +335,7 @@
       applyAppearance();
       drawChrome();
       renderBoardAd();
+      void renderSideAds();
     }).finally(() => {
       if (state.accountRequest === pending) state.accountRequest = null;
     });
@@ -435,10 +439,56 @@
       </span>
     </a>`;
   }
+  function adsAllowed() {
+    return !state.session?.token || confirmedPlan === "free";
+  }
+  function sideAdHtml(ad) {
+    if (typeof ad?.headline !== "string" || !ad.headline.trim() || typeof ad.url !== "string") return "";
+    const url = ad.url.trim();
+    const internal = /^\/(?!\/)[^\s\\]*$/.test(url);
+    const target = internal ? url : httpsUrl(url)?.href;
+    if (!target) return "";
+    const image = typeof ad.image === "string" && /^\/ads\/[a-z\d_-]+\.(?:png|webp|jpe?g|avif)$/i.test(ad.image) ? ad.image : "";
+    const label = internal ? "Eigenwerbung" : "Werbung";
+    return `<div class="side-ad">
+      <span class="board-ad-label">${label}</span>
+      <a class="side-ad-card" ${internal ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
+        ${image ? `<img class="side-ad-image" src="${esc(image)}" alt="" width="300" height="600" loading="lazy">` :
+          internal ? '<img class="side-ad-logo" src="/favicon.svg" alt="" width="38" height="38">' : ""}
+        <strong>${esc(ad.headline.trim().slice(0, 70))}</strong>
+        ${typeof ad.description === "string" && ad.description.trim() ? `<p>${esc(ad.description.trim().slice(0, 120))}</p>` : ""}
+        <span class="side-ad-action">${esc(typeof ad.action === "string" && ad.action.trim() ? ad.action.trim().slice(0, 26) : "Ansehen")} <span aria-hidden="true">→</span></span>
+      </a>
+    </div>`;
+  }
+  async function renderSideAds() {
+    if (!adRails.length) return;
+    if (!adsAllowed()) {
+      for (const slot of adRails) {
+        slot.hidden = true;
+        slot.replaceChildren();
+      }
+      return;
+    }
+    if (!sideAdsRequest) {
+      sideAdsRequest = fetch("/ads.json", { signal, cache: "no-cache" })
+        .then(response => response.ok ? response.json() : null)
+        .then(config => ({ left: sideAdHtml(config?.left), right: sideAdHtml(config?.right) }))
+        .catch(() => ({}));
+    }
+    const ads = await sideAdsRequest;
+    if (!current() || !adsAllowed()) return;
+    for (const slot of adRails) {
+      const placement = slot.dataset.adRail;
+      const ad = ads[placement];
+      slot.hidden = !ad;
+      if (ad && !slot.childElementCount) slot.innerHTML = ad;
+    }
+  }
   function renderBoardAd() {
     const slot = view.querySelector("#board-ad");
     if (!slot) return;
-    const allowed = !state.session?.token || confirmedPlan === "free";
+    const allowed = adsAllowed();
     slot.hidden = !allowed;
     if (!allowed) {
       slot.replaceChildren();
@@ -2065,6 +2115,7 @@
     const searchForm = document.querySelector("#global-search input");
     if (searchForm && tab === "suche") searchForm.value = query.get("q") || "";
     state.tab = tab;
+    view.dataset.route = tab;
     state.error = "";
     state.match = null;
     state.article = null;
@@ -2333,5 +2384,6 @@
 
   applyAppearance();
   void showRoute();
+  void renderSideAds();
   if (state.session) void loadAccount();
 })();

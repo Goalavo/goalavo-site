@@ -1,0 +1,14 @@
+{
+  "left": {
+    "headline": "Goalavo News",
+    "description": "Lies Fußball-News und Transfermeldungen zu deinen Vereinen.",
+    "url": "/news/",
+    "action": "News lesen"
+  },
+  "right": {
+    "headline": "Deine Mannschaften",
+    "description": "Speichere deine Favoriten und finde ihre Spiele gesammelt unter Home.",
+    "url": "/home/",
+    "action": "Home öffnen"
+  }
+}

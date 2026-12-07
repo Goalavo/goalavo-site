@@ -187,13 +187,62 @@ footer p { margin: 0 0 8px; }
   font-size: 15px;
 }
 .goalavo .global-search .header-icon { border: 0; background: transparent; }
+.goalavo .page-layout {
+  position: relative;
+  --page-gutter: clamp(16px, 2.2vw, 40px);
+  --content-width: 1120px;
+}
+.goalavo .page-layout:has(> main > :is(.scoreboard, .article)) { --content-width: 1080px; }
+.goalavo .page-layout:has(> main > :is(.settings-page, .news-article-page)) { --content-width: 1060px; }
+.goalavo .page-layout:has(> main > .news-page) { --content-width: 1300px; }
+.goalavo .page-layout:has(> main > .chat-page) { --content-width: 1440px; }
+.goalavo .page-layout:has(> main > .playoff-page) { --content-width: 1680px; }
 .goalavo main {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 18px clamp(16px, 2.2vw, 40px) 36px;
+  padding: 18px var(--page-gutter, 16px) 36px;
   min-width: 0;
 }
+.goalavo main:is([data-route="spiele"], [data-route="live"]) {
+  max-width: calc(var(--content-width) + 2 * var(--page-gutter));
+  margin-inline: auto;
+}
+.goalavo .ad-rail {
+  position: absolute;
+  inset-block: 18px 22px;
+  width: clamp(0px, calc((100% - var(--content-width)) / 2 - 36px), 200px);
+  container-type: size;
+}
+.goalavo .ad-rail-left { right: min(100%, calc((100% + var(--content-width)) / 2 + 18px)); }
+.goalavo .ad-rail-right { left: min(100%, calc((100% + var(--content-width)) / 2 + 18px)); }
+.goalavo .side-ad { display: none; }
+@container (min-width: 160px) and (min-height: 270px) {
+  .goalavo .side-ad:not(:has(.side-ad-image)) { display: block; }
+}
+@container (min-width: 160px) and (min-height: 610px) {
+  .goalavo .side-ad { display: block; }
+}
+.goalavo .side-ad-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 236px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--green);
+  border-radius: 12px;
+  background: linear-gradient(160deg, var(--soft), var(--card) 63%);
+  color: var(--ink);
+  text-decoration: none;
+}
+.goalavo .side-ad-card:hover { border-color: var(--green); }
+.goalavo .side-ad-logo { border-radius: 9px; }
+.goalavo .side-ad-image { width: 100%; height: auto; max-height: 370px; object-fit: contain; border-radius: 7px; }
+.goalavo .side-ad-card strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.goalavo .side-ad-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.goalavo .side-ad-action { margin-top: auto; padding-top: 6px; color: var(--green); font-size: 14px; font-weight: 700; }
 .goalavo footer {
   width: 100%;
   max-width: none;
@@ -201,22 +250,24 @@ footer p { margin: 0 0 8px; }
   padding: 20px clamp(16px, 2.2vw, 40px) 40px;
 }
 .goalavo #board {
-  --board-gap: 14px;
   display: grid;
-  gap: var(--board-gap);
+  gap: 14px;
   align-items: start;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(440px, calc((100% - 2 * var(--board-gap)) / 3))), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 720px) {
+  .goalavo #board { grid-template-columns: minmax(0, 1fr); }
 }
 .goalavo #board .league { margin: 0; }
 .goalavo #board > .empty { grid-column: 1 / -1; }
 .goalavo main:has(> .scoreboard) > *,
 .goalavo main:has(> .article) > * {
-  width: min(1080px, 100%);
+  width: min(var(--content-width, 1080px), 100%);
   margin-inline: auto;
 }
-.goalavo .toolbar { display: grid; gap: 10px; margin-bottom: 14px; }
+.goalavo .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
 .goalavo .days { display: flex; gap: 8px; align-items: center; }
-.goalavo .days .strip { display: flex; gap: 6px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.goalavo .days .strip { display: flex; gap: 6px; min-width: 0; overflow-x: auto; flex: 1; scrollbar-width: none; }
 .goalavo .days .strip::-webkit-scrollbar { display: none; }
 .goalavo .days button, .goalavo .icon-button {
   background: var(--card);
@@ -537,7 +588,7 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo .form i.W { background: #d9efe4; color: #146b4a; }
 .goalavo .form i.L { background: #f8e1de; color: #a82920; }
-.goalavo .news-page { width: min(100%, 1300px); margin-inline: auto; }
+.goalavo .news-page { width: min(100%, var(--content-width, 1300px)); margin-inline: auto; }
 .goalavo .feed { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 12px; }
 .goalavo .feed:has(> :only-child) { max-width: 680px; }
 .goalavo h2 { margin: 14px 0 8px; font-size: 15px; }
@@ -615,7 +666,7 @@ footer p { margin: 0 0 8px; }
 .goalavo .article { padding: 18px; }
 .goalavo .article h1 { margin: 8px 0 10px; font-size: 28px; line-height: 1.2; letter-spacing: -0.03em; }
 .goalavo .article p { margin: 0 0 12px; }
-.goalavo .news-article-page, .goalavo .settings-page { width: min(100%, 1060px); margin-inline: auto; }
+.goalavo .news-article-page, .goalavo .settings-page { width: min(100%, var(--content-width, 1060px)); margin-inline: auto; }
 .goalavo .news-article { padding: clamp(18px, 3vw, 36px); }
 .goalavo .news-article h1 { font-size: clamp(26px, 3.5vw, 42px); overflow-wrap: anywhere; }
 .goalavo .news-article header > p { font-size: 15px; }
@@ -647,7 +698,7 @@ footer p { margin: 0 0 8px; }
 .goalavo .settings-grid section { display: grid; align-content: start; gap: 10px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .goalavo .settings-grid p, .goalavo .settings-status { margin: 0; color: var(--muted); font-size: 15px; }
 .goalavo .settings-status { margin-top: 12px; }
-.goalavo .page-section { width: min(100%, 1120px); margin-inline: auto; }
+.goalavo .page-section { width: min(100%, var(--content-width, 1120px)); margin-inline: auto; }
 .goalavo .page-section h1 { margin: 0 0 16px; font-size: clamp(28px, 3vw, 40px); line-height: 1.12; letter-spacing: -0.035em; }
 .goalavo .page-section h2 { margin: 11px 0; font-size: 20px; }
 .goalavo .entity-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -720,7 +771,6 @@ footer p { margin: 0 0 8px; }
 .goalavo .playoff-phase .season-schedule { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .goalavo .playoff-phase .fixture { grid-template-columns: 39px minmax(0, 1fr); gap: 5px; padding-inline: 5px; }
 .goalavo .playoff-phase .side > span:not(.crest) { overflow-wrap: anywhere; }
-.goalavo .playoff-page { width: min(100%, 1680px); }
 .goalavo .bracket-scroll {
   overflow: auto;
   padding: clamp(12px, 2vw, 22px);
@@ -805,7 +855,7 @@ footer p { margin: 0 0 8px; }
 .goalavo .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .goalavo .setting-row input { flex: 0 0 auto; width: 20px; height: 20px; accent-color: var(--green); }
 .goalavo .setting-row select { min-height: 44px; max-width: 52%; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
-.goalavo .chat-page { width: min(100%, 1440px); margin-inline: auto; }
+.goalavo .chat-page { width: min(100%, var(--content-width, 1440px)); margin-inline: auto; }
 .goalavo .chat-header {
   display: flex;
   align-items: center;
