@@ -30,6 +30,23 @@
   const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
   const playStore = "https://play.google.com/store/apps/details?id=com.goalavo.app";
   const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
+  const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
+  const settingChoices = {
+    start: tabs, theme: [["light", "Hell"], ["dark", "Dunkel"], ["system", "System"]],
+    readingSize: [["1", "Standard"], ["1.15", "Groß"], ["1.3", "Sehr groß"]],
+    kickoffClock: [["24h", "24 Stunden"], ["12h", "12 Stunden"]],
+    newsTab: [["auto", "Automatisch"], ...newsCategories], language: newsLanguages,
+    answerLength: [["standard", "Standard"], ["short", "Kurz"], ["detailed", "Ausführlich"]],
+    creditWarning: [["0", "Aus"], ["5", "5 Credits oder weniger"], ["10", "10 Credits oder weniger"]],
+    statisticMode: [["total", "Gesamt"], ["per-game", "Pro Spiel"], ["per-90", "Pro 90 Minuten"]],
+    statisticPrecision: [["0", "0"], ["1", "1"], ["2", "2"]],
+  };
+  const settingDefaults = {
+    start: "spiele", theme: "light", readingSize: "1", kickoffClock: "24h", newsTab: "auto", language: "de",
+    answerLength: "standard", creditWarning: "0", images: true, hideRumors: false, autoX: false,
+    compactMatches: false, hideScores: false, hideTeamLogos: false, hideLeagueFlags: false, reduceMotion: false,
+    statisticMode: "total", statisticPrecision: "2",
+  };
   const settingsKey = "goalavo-web-settings";
   const xHost = "https://platform.twitter.com";
   const postImages = new Map();
@@ -119,7 +136,7 @@
     standings: null,
     panel: "verlauf",
     news: [],
-    newsCategory: initialSession ? "personal" : "top",
+    newsCategory: "top",
     newsClub: "",
     clubNames: new Map(),
     article: null,
@@ -133,6 +150,7 @@
     favoriteRequest: null,
     lastList: "",
     favoriteLimit: 18,
+    catalog: null,
   };
 
   function routePath(tab, fields = {}) {
@@ -171,12 +189,26 @@
     let saved;
     try { saved = JSON.parse(localStorage.getItem(settingsKey) || "null"); }
     catch { saved = null; }
-    return {
-      start: tabs.some(([id]) => id === saved?.start) ? saved.start : "spiele",
-      images: saved?.images !== false,
-      hideRumors: saved?.hideRumors === true,
-      autoX: saved?.autoX === true,
-    };
+    return Object.fromEntries(Object.entries(settingDefaults).map(([key, fallback]) => {
+      const value = saved?.[key];
+      const valid = settingChoices[key]?.some(([option]) => option === value) ?? (typeof value === "boolean");
+      return [key, valid ? value : fallback];
+    }));
+  }
+  function applyAppearance() {
+    const root = document.documentElement;
+    root.dataset.theme = currentSetting("theme");
+    root.classList.toggle("reduce-motion", settings.reduceMotion);
+    root.classList.toggle("compact-matches", settings.compactMatches);
+    root.style.setProperty("--reading-size", settings.readingSize);
+  }
+  function currentSetting(key) {
+    const profileKey = key === "language" ? "newsLanguage" : key;
+    const accountValue = ["theme", "language"].includes(key) && state.session?.profile?.[profileKey];
+    return settingChoices[key]?.some(([value]) => value === accountValue) ? accountValue : settings[key];
+  }
+  function newsLanguage() {
+    return currentSetting("language");
   }
   function dayKey(date) {
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
@@ -193,6 +225,12 @@
   }
   function leagueName(match) {
     return match.competitionInfo?.name || "Weitere Spiele";
+  }
+  function leagueFlag(info) {
+    const code = info?.countryCode;
+    if (settings.hideLeagueFlags || !/^[a-z]{2}$/i.test(code || "")) return "";
+    const flag = String.fromCodePoint(...[...code.toUpperCase()].map(letter => 127397 + letter.charCodeAt(0)));
+    return `<span class="league-flag" aria-hidden="true">${flag}</span>`;
   }
   function isTop(info) {
     const name = info?.name || "";
@@ -259,6 +297,7 @@
     state.accountRequest = null;
     if (session) localStorage.setItem("goalavo-session", JSON.stringify(session));
     else localStorage.removeItem("goalavo-session");
+    applyAppearance();
     drawChrome();
   }
   function loadAccount() {
@@ -277,6 +316,7 @@
         try { localStorage.setItem("goalavo-session", JSON.stringify(state.session)); } catch {}
       }
       if (overview.status === "fulfilled") state.overview = overview.value;
+      applyAppearance();
       drawChrome();
     }).finally(() => {
       if (state.accountRequest === pending) state.accountRequest = null;
@@ -294,7 +334,7 @@
   function kickoff(match) {
     const time = new Date(match.kickoff);
     if (Number.isNaN(time.getTime())) return "";
-    return time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", hour12: settings.kickoffClock === "12h" });
   }
   function statusLabel(match) {
     if (match.status === "HT") return "HZ";
@@ -373,13 +413,15 @@
     const score = match.score?.[side];
     return score == null ? '<b class="dash">–</b>' : `<b>${esc(score)}</b>`;
   }
-  function fixture(match) {
+  function fixture(match, withDate = false) {
     const live = liveStates.has(match.status);
+    const date = withDate === true ? new Date(match.kickoff) : null;
+    const matchDate = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) : "";
     return `<a class="fixture" data-route href="${esc(fixturePath(match))}">
-      <span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</span>
+      <span class="fixture-time">${matchDate ? `<small>${esc(matchDate)}</small>` : ""}<span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</span></span>
       <span class="sides">
-        <span class="side">${crest(match.homeLogo, match.home)}<span>${esc(match.home)}</span>${scoreCell(match, 0)}</span>
-        <span class="side">${crest(match.awayLogo, match.away)}<span>${esc(match.away)}</span>${scoreCell(match, 1)}</span>
+        <span class="side">${settings.hideTeamLogos ? "" : crest(match.homeLogo, match.home)}<span>${esc(match.home)}</span>${settings.hideScores ? "" : scoreCell(match, 0)}</span>
+        <span class="side">${settings.hideTeamLogos ? "" : crest(match.awayLogo, match.away)}<span>${esc(match.away)}</span>${settings.hideScores ? "" : scoreCell(match, 1)}</span>
       </span>
     </a>`;
   }
@@ -399,11 +441,11 @@
         <div class="league-controls">
         <button class="league-head" type="button" data-league="${esc(group.key)}" aria-expanded="${open}">
           ${crest(group.logo, group.name)}
-          <span><strong>${esc(group.name)}</strong><small>${esc(countryLabel(group.country))}</small></span>
+          <span><strong>${esc(group.name)}</strong><small>${leagueFlag(group.info)}${esc(countryLabel(group.country))}</small></span>
           <span class="count">${group.games.length}</span>
           <span class="chev">${open ? "–" : "+"}</span>
         </button>
-        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">Tabelle</a>` : ""}
+        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">${group.info?.kind === "cup" ? "Spiele" : "Tabelle"}</a>` : ""}
         </div>
         ${open ? group.games.map(fixture).join("") : ""}
       </section>`;
@@ -534,6 +576,7 @@
     [/promotion.*play.?off|aufstiegsrelegation/i, "qualify", "Aufstiegs-Playoffs"],
     [/promotion|aufstieg/i, "promotion", "Aufstieg"],
     [/championship round|championship group|meistergruppe|meisterrunde|championship play.?off/i, "promotion", "Meisterrunde"],
+    [/knockout phase/i, "qualify", "K.-o.-Phase"],
   ];
   function rankMarker(row, rows, competition) {
     const description = String(row.description || "").trim();
@@ -547,7 +590,7 @@
     }
     return rankStyles.find(([pattern]) => pattern.test(description))?.slice(1);
   }
-  function tableHtml(groups, competition = state.match?.competition) {
+  function tableHtml(groups, competition = state.match?.competition, clubId) {
     if (!groups.length) return '<p class="empty">Für diese Auswahl ist keine Tabelle verfügbar.</p>';
     return groups.map((rows) => {
       const markers = rows.map(row => rankMarker(row, rows, competition));
@@ -558,7 +601,7 @@
         <thead><tr><th>#</th><th>Verein</th><th>Sp</th><th class="hide-sm">S</th><th class="hide-sm">U</th><th class="hide-sm">N</th><th>Diff</th><th>Pkt</th><th>Form</th></tr></thead>
         <tbody>${rows.map((row, index) => {
           const marker = markers[index];
-          return `<tr class="${sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
+          return `<tr class="${(clubId && providerId(row.id) === clubId) || sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
           <td class="table-rank" ${marker ? `title="${marker[1]}" aria-label="Platz ${esc(row.rank)}, ${marker[1]}"` : ""}>
             <span class="rank-pill${marker ? " rank-" + marker[0] : ""}">${esc(row.rank)}</span></td>
           <td><span class="team-cell">${crest(row.logo, row.name)}${clubLink(row.id, row.name)}</span></td>
@@ -628,9 +671,24 @@
       rows.get(row).push({ ...player, col });
     }
     const ordered = [...rows.keys()].sort((a, b) => b - a);
-    const pitch = ordered.length > 1 ? `<div class="pitch">${ordered.map((row) => `<div class="pitch-row">${rows.get(row).sort((a, b) => a.col - b.col).map((player) => `<span><b>${esc(player.number ?? "")}</b>${esc(String(player.name || "").split(" ").slice(-1)[0])}</span>`).join("")}</div>`).join("")}</div>` : "";
-    const list = (title, people) => people?.length ? `<div class="bench"><h2>${title}</h2>${people.map((player) => `<div class="player">${crest(player.photo, player.name)}<span>${esc(player.number ?? "")} ${esc(nameOf(player))}${player.captain ? " (C)" : ""}</span></div>`).join("")}</div>` : "";
-    return `<div class="pitch-wrap"><h2>${esc(team.team)}${team.formation ? " · " + esc(team.formation) : ""}${team.coach ? `<small>${esc(nameOf(team.coach))}</small>` : ""}</h2>${pitch || list("Startelf", starters)}${pitch ? list("Bank", team.substitutes) : list("Bank", team.substitutes)}</div>`;
+    const hasFullGrid = ordered.length > 1 && [...rows.values()].flat().length === starters.length;
+    const pitch = hasFullGrid ? `<div class="pitch">${ordered.map(row => `<div class="pitch-row">${rows.get(row).sort((a, b) => a.col - b.col).map(player => {
+      const name = nameOf(player);
+      return playerEntry(player, "pitch-player", `<span class="pitch-avatar">${crest(httpsUrl(player.photo)?.href, name)}
+        ${player.number != null ? `<small>${esc(player.number)}</small>` : ""}</span>
+        <span class="pitch-name">${esc(name)}${player.captain ? " (C)" : ""}</span>`);
+    }).join("")}</div>`).join("")}</div>` : "";
+    const list = (title, people) => people?.length ? `<div class="bench"><h3>${title}</h3>${people.map(player => playerEntry(player, "player",
+      `${crest(httpsUrl(player.photo)?.href, player.name)}<span>${esc(player.number ?? "")} ${esc(nameOf(player))}${player.captain ? " (C)" : ""}</span>`)).join("")}</div>` : "";
+    const coach = nameOf(team.coach);
+    return `<div class="pitch-wrap"><h2>${esc(team.team)}${team.formation ? ` <small>${esc(team.formation)}</small>` : ""}</h2>
+      ${coach ? `<div class="coach-card">${crest(httpsUrl(team.coachPhoto || team.coach?.photo)?.href, coach)}<span><small>Trainer</small><strong>${esc(coach)}</strong></span></div>` : ""}
+      ${pitch || list("Startelf", starters)}${list("Bank", team.substitutes)}</div>`;
+  }
+  function playerEntry(player, className, markup) {
+    const id = providerId(player.id);
+    if (!id) return `<span class="${className}">${markup}</span>`;
+    return `<a class="${className}" data-route href="${esc(routePath("spieler", { id: "api-football:" + id }))}">${markup}</a>`;
   }
   function lineupsHtml(lineups) {
     if (!lineups.length) return '<p class="empty">Keine Aufstellung.</p>';
@@ -793,15 +851,15 @@
       const sources = articleSources(article);
       const source = sources[0];
       const time = ago(article.publishedAt);
-      const excerpt = String(article.body || "").replace(/\s+/g, " ").slice(0, 160);
+      const excerpt = String(article.body || "").replace(/\s+/g, " ");
       return `<article class="story">
         <button class="story-open" type="button" data-news="${index}">
-          ${settings.images ? newsImage(articleImage(article, sources), "story-image") : ""}
           <span class="story-copy">
             <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
             <strong>${esc(article.title)}</strong>
-            <span class="story-excerpt">${esc(excerpt)}${excerpt.length >= 160 ? "…" : ""}</span>
+            ${excerpt ? `<span class="story-excerpt">${esc(excerpt)}</span>` : ""}
           </span>
+          ${settings.images ? newsImage(articleImage(article, sources), "story-image") : ""}
         </button>
         <div class="story-source">
           ${source
@@ -851,7 +909,7 @@
       "Markiere in der Goalavo-App einen Verein als Favoriten." : "Melde dich für Nachrichten zu deinen Lieblingsvereinen an." });
     const club = clubs.includes(state.newsClub) ? state.newsClub : clubs[0];
     if (club) state.newsClub = club;
-    const query = new URLSearchParams({ language: "de" });
+    const query = new URLSearchParams({ language: newsLanguage() });
     if (club) query.set("team", club);
     if (category === "transfers") query.set("category", "transfer");
     renderNews({ clubs, loading: true });
@@ -954,6 +1012,8 @@
 
   function renderChat() {
     const signedIn = Boolean(state.session);
+    const remaining = state.overview?.credits?.remaining;
+    const warn = Number(settings.creditWarning) > 0 && Number.isFinite(remaining) && remaining <= Number(settings.creditWarning);
     const suggestions = [
       ["Tabelle", "Wer führt die Bundesliga an?"],
       ["Live-Spiele", "Wie steht es in den Live-Spielen?"],
@@ -992,7 +1052,8 @@
           ${signedIn ? `<h2>Fragevorschläge</h2><div class="suggestions">
             ${suggestions.map(([label, question]) => `<button type="button" data-suggest="${esc(question)}" ${disabled}><strong>${label}</strong><span>${esc(question)}</span></button>`).join("")}
           </div>` : ""}
-          <div class="chat-costs"><h2>Credit-Kosten</h2><dl>
+          <div class="chat-costs"><h2>Credit-Kosten</h2>
+            ${warn ? `<p class="banner">Noch ${remaining} Credits. <a data-route href="/tarife/">Credits nachkaufen</a></p>` : ""}<dl>
             <div><dt>Spieldaten</dt><dd>1 Credit</dd></div>
             <div><dt>Suche im Web und auf X</dt><dd>3 Credits</dd></div>
           </dl></div>
@@ -1019,28 +1080,64 @@
       <h1>${esc(title)}</h1><p role="status">${esc(message)}</p></section>`;
   }
 
-  async function showLeague(value, selected) {
+  function competitionCatalog() {
+    if (!state.catalog) {
+      state.catalog = call("/v1/live/competitions/catalog?catalog=with-cups", {}, null)
+        .then(({ data }) => Array.isArray(data) ? data.filter(entry => leagueId(entry.id)) : [])
+        .catch(error => { state.catalog = null; throw error; });
+    }
+    return state.catalog;
+  }
+  async function competitionStandings(id, year) {
+    const { data } = await call(`/v1/live/competitions/${id}/statistics?season=${year}&metric=standings`, {}, null);
+    return standingGroups(data);
+  }
+  async function competitionMatches(id, year) {
+    const { data } = await call(`/v1/live/competitions/${id}/matches?season=${year}`, {}, null);
+    return Array.isArray(data) ? data.filter(match => providerId(match.id) && dateFromKey(match.kickoff?.slice(0, 10))) : [];
+  }
+  const finishedMatches = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
+
+  function competitionGames(matches) {
+    if (!matches.length) return '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
+    const completed = matches.filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff));
+    const next = matches.filter(match => !finishedMatches.has(match.status)).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+    return [["Anstehende Spiele", next], ["Ergebnisse", completed]].map(([label, games]) =>
+      games.length ? `<section class="sheet season-fixtures"><h2>${label}</h2>${games.map(match => fixture(match, true)).join("")}</section>` : "").join("");
+  }
+
+  async function showLeague(value, selected, requestedPanel) {
     const revision = ++viewRevision;
     const id = leagueId(value);
     if (!id) return showRouteMessage("Tabelle", "Wähle über die Suche eine Liga aus.", routePath("suche"));
     view.innerHTML = '<section class="page-section"><h1>Tabelle</h1><p role="status">Die Tabelle wird geladen.</p></section>';
-    const path = "/v1/live/competitions/" + id;
     try {
-      const { data } = await call(path + "/seasons", {}, null);
+      const [{ data }, catalog] = await Promise.all([
+        call("/v1/live/competitions/" + id + "/seasons", {}, null),
+        competitionCatalog().catch(() => []),
+      ]);
       if (!activeView(revision)) return;
       const seasons = (Array.isArray(data) ? data : []).filter(entry => Number.isInteger(entry.year));
       const season = seasons.find(entry => String(entry.year) === selected) || seasons.find(entry => entry.current) || seasons[0];
       if (!season) return showRouteMessage("Tabelle", "Für diesen Wettbewerb sind keine Saisons verfügbar.", routePath("suche"));
-      if (String(season.year) !== selected) history.replaceState(null, "", routePath("tabelle", { liga: id, saison: season.year }));
-      const { data: standings } = await call(path + "/statistics?season=" + season.year + "&metric=standings", {}, null);
+      const entry = catalog.find(competition => competition.id === id);
+      const groups = requestedPanel === "spiele" || entry?.kind === "cup" ? [] : await competitionStandings(id, season.year);
+      const panel = groups.length ? "tabelle" : "spiele";
+      const path = (view, year = season.year) => routePath("tabelle", { liga: id, saison: year, ansicht: view === "spiele" ? view : "" });
       if (!activeView(revision)) return;
-      const groups = standingGroups(standings);
+      if (location.pathname + location.search !== path(panel)) history.replaceState(null, "", path(panel));
+      const matches = panel === "spiele" ? await competitionMatches(id, season.year) : [];
+      if (!activeView(revision)) return;
+      const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
       view.innerHTML = `<section class="page-section league-page"><header class="entity-header">
-        <div><h1>${esc(groups[0]?.[0]?.group || "Tabelle")}</h1><p class="muted">Wettbewerbs-ID ${esc(id.split("-").pop())}</p></div>
-        <label>Saison <select id="table-season" data-competition="${id}">
+        ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
+        <div><h1>${esc(title)}</h1><p class="muted">${entry?.country ? esc(countryLabel(entry.country)) + " · " : ""}Wettbewerbs-ID ${esc(id.split("-").pop())}</p></div>
+        <label>Saison <select id="table-season" data-competition="${id}" data-view="${panel}">
           ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
         </select></label>
-      </header><div class="sheet">${tableHtml(groups, id)}</div></section>`;
+      </header>
+      ${entry?.kind !== "cup" ? `<div class="panels"><a data-route href="${path("tabelle")}" ${panel === "tabelle" ? 'aria-current="page"' : ""}>Tabelle</a><a data-route href="${path("spiele")}" ${panel === "spiele" ? 'aria-current="page"' : ""}>Spiele</a></div>` : ""}
+      ${groups.length ? `<div class="sheet">${tableHtml(groups, id)}</div>` : competitionGames(matches)}</section>`;
     } catch (error) {
       if (activeView(revision)) showRouteMessage("Tabelle", error.message, routePath("suche"));
     }
@@ -1078,7 +1175,128 @@
     }
   }
 
-  async function showEntity(tab, value) {
+  const clubPanels = [["uebersicht", "Übersicht"], ["spiele", "Spiele"], ["kader", "Kader"], ["tabelle", "Tabelle"]];
+  const clubPositions = [["goalkeeper", "Tor"], ["defender", "Abwehr"], ["midfielder", "Mittelfeld"], ["attacker", "Angriff"]];
+
+  async function clubCompetitions(club, id) {
+    const previousId = leagueId(club.currentSeason?.competition);
+    const year = Number(club.currentSeason?.year) || new Date().getFullYear();
+    const catalog = await competitionCatalog();
+    const recent = catalog.find(entry => entry.id === previousId);
+    const candidates = catalog.filter(entry => entry.country === club.country && (entry.tier === 1 || entry.tier === 2));
+    const checked = new Set();
+    async function lookup(entries) {
+      const unique = entries.filter(entry => !checked.has(entry.id) && entry.kind !== "cup");
+      for (const entry of unique) checked.add(entry.id);
+      const results = await Promise.allSettled(unique.map(async entry => {
+        const groups = await competitionStandings(entry.id, year);
+        return { ...entry, year, groups };
+      }));
+      return results.flatMap(result => result.status === "fulfilled" && result.value.groups.some(rows =>
+        rows.some(row => providerId(row.id) === id)) ? [result.value] : []);
+    }
+    const direct = recent ? await lookup([recent]) : [];
+    const domestic = direct.some(entry => entry.country === club.country && entry.tier) ? [] :
+      await lookup(candidates.sort((a, b) => a.tier - b.tier).slice(0, 6));
+    const tables = [...domestic, ...direct];
+    const competitions = [...tables];
+    if (previousId && !competitions.some(entry => entry.id === previousId)) {
+      competitions.push({ id: previousId, name: recent?.name, kind: recent?.kind, year, groups: [] });
+    }
+    return { competitions, tables };
+  }
+  const clubCompetitionCache = new Map();
+  function loadClubCompetitions(club, id) {
+    if (!clubCompetitionCache.has(id)) clubCompetitionCache.set(id, clubCompetitions(club, id).catch(error => {
+      clubCompetitionCache.delete(id);
+      throw error;
+    }));
+    return clubCompetitionCache.get(id);
+  }
+  function clubRoster(players) {
+    const groups = new Map(clubPositions.map(([, label]) => [label, []]));
+    groups.set("Weitere Spieler", []);
+    for (const player of players) {
+      const position = String(player.position || "").toLowerCase();
+      const label = clubPositions.find(([key]) => key === position)?.[1] || (position === "forward" ? "Angriff" : "Weitere Spieler");
+      groups.get(label).push(player);
+    }
+    return `<div class="club-roster">${[...groups].filter(([, team]) => team.length).map(([label, team]) =>
+      `<section class="result-group"><h2>${label}</h2>${team.map(player => playerEntry(player, "result-row", `
+        ${crest(httpsUrl(player.image)?.href, player.name)}<span><strong>${esc(player.name)}</strong></span>
+        ${player.number != null ? `<small class="squad-number">${esc(player.number)}</small>` : ""}`)).join("")}</section>`).join("")}</div>`;
+  }
+  function playerProfile(player) {
+    const position = clubPositions.find(([key]) => key === String(player.position).toLowerCase())?.[1] || player.position;
+    const teams = Array.isArray(player.clubs) ? player.clubs : [];
+    const nationalTeams = Array.isArray(player.nationalTeams) ? player.nationalTeams : [];
+    const career = (Array.isArray(player.history) ? player.history : []).filter(team => team.name);
+    const stats = player.statistics || {};
+    const totals = [["matches_played", "Spiele"], ["goals_scored", "Tore"], ["assists", "Vorlagen"],
+      ["shots_total", "Schüsse"], ["shots_on_target", "Schüsse aufs Tor"], ["yellow_cards", "Gelbe Karten"], ["red_cards", "Rote Karten"]];
+    const seasonValues = totals.filter(([key]) => Number.isFinite(stats[key]));
+    const divisor = settings.statisticMode === "per-90" ? stats.minutes_played / 90 :
+      settings.statisticMode === "per-game" ? stats.matches_played : 1;
+    const showRates = Number.isFinite(divisor) && divisor > 0;
+    const mode = settingChoices.statisticMode.find(([key]) => key === settings.statisticMode)?.[1];
+    const statsRow = seasonValues.filter(([key]) => key !== "matches_played" || settings.statisticMode === "total")
+      .map(([key, name]) => `<div><dt>${name}</dt><dd>${(stats[key] / divisor).toLocaleString("de-DE", { maximumFractionDigits: Number(settings.statisticPrecision) })}</dd></div>`).join("");
+    const clubList = (label, clubs) => clubs.length ? `<section class="result-group"><h2>${label}</h2>${clubs.map(club => {
+      const period = [club.start?.slice(0, 4), club.end?.slice(0, 4)].filter(Boolean).join(" – ");
+      return `<div class="result-row">${crest(httpsUrl(club.image)?.href, club.name)}<span>${clubLink(club.id, club.name)}${period ? `<small>${esc(period)}</small>` : ""}</span></div>`;
+    }).join("")}</section>` : "";
+    return `${position ? `<p>${esc(position)}</p>` : ""}
+      ${clubList("Aktueller Verein", teams)}${clubList("Nationalmannschaft", nationalTeams)}${clubList("Karriere", career)}
+      ${seasonValues.length ? `<section class="sheet"><h2>Saisonwerte · ${mode}</h2>
+        ${showRates ? `<dl class="season-stats">${statsRow}</dl>` : '<p class="muted">Für diese Berechnung fehlen Einsatzdaten.</p>'}
+      </section>` : ""}`;
+  }
+  async function fillClubPanel(club, id, panel, selected, revision) {
+    const slot = view.querySelector("#club-panel");
+    try {
+      const { competitions, tables } = await loadClubCompetitions(club, id);
+      if (!activeView(revision)) return;
+      if (panel === "tabelle") {
+        const league = tables.find(entry => entry.id === selected) || tables[0];
+        slot.innerHTML = league ? `
+          ${tables.length > 1 ? `<div class="panels">${tables.map(entry => `<a data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: panel, liga: entry.id })}" ${entry === league ? 'aria-current="page"' : ""}>${esc(entry.name)}</a>`).join("")}</div>` : ""}
+          <section class="sheet"><h2>${esc(league.name)} · ${league.year}</h2>${tableHtml(league.groups, league.id, id)}</section>`
+          : '<p class="empty">Keine Tabelle für diesen Verein verfügbar.</p>';
+        return;
+      }
+      const clubGames = async () => {
+        const lists = await Promise.allSettled(competitions.map(entry => competitionMatches(entry.id, entry.year)));
+        const matches = lists.flatMap(result => result.status === "fulfilled" ? result.value : []);
+        if (!matches.length && lists.some(result => result.status === "rejected")) {
+          throw new Error("Die Spiele konnten gerade nicht geladen werden.");
+        }
+        return matches.filter(match => [match.homeId, match.awayId].some(key => providerId(key) === id));
+      };
+      if (panel === "spiele") {
+        const matches = await clubGames();
+        if (activeView(revision)) slot.innerHTML = competitionGames(matches);
+        return;
+      }
+      if (!competitions.length) { slot.innerHTML = ""; return; }
+      slot.innerHTML = `<section class="result-group"><h2>Wettbewerbe</h2>${competitions.map(entry => `
+        <a class="result-row" data-route href="${routePath("tabelle", { liga: entry.id, saison: entry.year, ansicht: entry.groups.length ? "" : "spiele" })}">
+          ${entry.image ? crest(httpsUrl(entry.image)?.href, entry.name) : ""}
+          <span><strong>${esc(entry.name || "Wettbewerb " + entry.id.split("-").pop())}</strong><small>${entry.groups.length ? "Tabelle" : "Spiele"} · ${entry.year}</small></span>
+        </a>`).join("")}</section><div id="club-coach"></div>`;
+      const recent = (await clubGames()).filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff))[0];
+      if (!recent || !activeView(revision)) return;
+      const { data } = await call("/v1/live/matches/" + providerId(recent.id) + "/details", {}, null);
+      if (!activeView(revision)) return;
+      const lineup = data?.lineups?.find(team => providerId(team.teamId) === id);
+      const coach = nameOf(lineup?.coach);
+      if (coach) slot.querySelector("#club-coach").innerHTML = `<div class="coach-card">${crest(httpsUrl(lineup.coachPhoto)?.href, coach)}
+        <span><small>Trainer beim letzten erfassten Spiel</small><strong>${esc(coach)}</strong></span></div>`;
+    } catch (error) {
+      if (activeView(revision) && !slot.querySelector(".result-group")) slot.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`;
+    }
+  }
+
+  async function showEntity(tab, value, requestedPanel, selectedLeague) {
     const revision = ++viewRevision;
     const id = providerId(value);
     const isClub = tab === "verein";
@@ -1089,21 +1307,19 @@
       const { data } = await call("/v1/live/sportradar/profiles/" + (isClub ? "club/" : "player/") + id, {}, null);
       if (!activeView(revision)) return;
       if (!data?.name) return showRouteMessage(label + " " + id, "Dieses Profil ist gerade nicht verfügbar.", routePath("suche"));
-      const competition = leagueId(data.currentSeason?.competition);
+      const panel = clubPanels.some(([key]) => key === requestedPanel) ? requestedPanel : "uebersicht";
       let content = "";
       if (isClub) {
         state.clubNames.set(id, data.name);
         const players = Array.isArray(data.players) ? data.players : [];
-        content = `
-          ${data.stadium ? `<p>Stadion · ${esc(data.stadium)}${data.capacity ? ` · ${esc(Number(data.capacity).toLocaleString("de-DE"))} Plätze` : ""}</p>` : ""}
-          ${competition ? `<a class="source-link" data-route href="${esc(routePath("tabelle", { liga: competition, saison: data.currentSeason.year }))}">Zur Tabelle</a>` : ""}
-          ${players.length ? `<section class="result-group"><h2>Kader</h2>${players.map(player => providerId(player.id) ? `<a class="result-row" data-route href="${esc(routePath("spieler", { id: "api-football:" + player.id }))}">${crest(httpsUrl(player.image)?.href, player.name)}<span><strong>${esc(player.name)}</strong>${player.position ? `<small>${esc(player.position)}</small>` : ""}</span></a>` : "").join("")}</section>` : ""}
-        `;
+        content = `<div class="panels" aria-label="Vereinsprofil">${clubPanels.map(([key, title]) =>
+          `<a data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: key === "uebersicht" ? "" : key })}" ${panel === key ? 'aria-current="page"' : ""}>${title}</a>`).join("")}</div>
+          ${panel === "uebersicht" && data.stadium ? `<section class="sheet club-stadium"><h2>Stadion</h2><strong>${esc(data.stadium)}</strong>
+            ${data.capacity ? `<p class="muted">${esc(Number(data.capacity).toLocaleString("de-DE"))} Plätze</p>` : ""}</section>` : ""}
+          ${panel === "kader" ? players.length ? clubRoster(players) : '<p class="empty">Für diesen Verein ist kein Kader verfügbar.</p>' :
+            '<div id="club-panel"><p class="empty" role="status">Vereinsdaten werden geladen.</p></div>'}`;
       } else {
-        const clubs = Array.isArray(data.clubs) ? data.clubs : [];
-        const positions = { goalkeeper: "Tor", defender: "Abwehr", midfielder: "Mittelfeld", attacker: "Angriff", forward: "Angriff" };
-        content = `${data.position ? `<p>${esc(positions[String(data.position).toLowerCase()] || data.position)}</p>` : ""}
-          ${clubs.length ? `<div class="favorite-list">${clubs.map(club => clubLink(club.id, club.name, "favorite-link")).join("")}</div>` : ""}`;
+        content = playerProfile(data);
       }
       const favorited = favoriteTeams().includes(id);
       view.innerHTML = `<section class="page-section">
@@ -1113,6 +1329,7 @@
         </header>
         <p id="favorite-status" role="status"></p>${content}
       </section>`;
+      if (isClub && panel !== "kader") void fillClubPanel(data, id, panel, selectedLeague, revision);
     } catch (error) {
       if (activeView(revision)) showRouteMessage(label + " " + id, error.message, routePath("suche"));
     }
@@ -1214,6 +1431,14 @@
         </form></article>`;
   }
 
+  function settingSelect(key, label) {
+    const selected = currentSetting(key);
+    return `<label class="setting-row">${label}<select data-setting="${key}">
+      ${settingChoices[key].map(([value, name]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
+  }
+  function settingToggle(key, label) {
+    return `<label class="setting-row">${label}<input type="checkbox" data-setting="${key}" ${settings[key] ? "checked" : ""}></label>`;
+  }
   function showSettings() {
     viewRevision++;
     state.article = null;
@@ -1221,27 +1446,93 @@
       <h1 id="settings-title">Einstellungen</h1>
       <div class="settings-grid">
         <section>
-          <h2>Anzeige</h2>
-          <label class="setting-row" for="setting-start">Startbereich
-            <select id="setting-start" data-setting="start">${tabs.map(([id, label]) => `<option value="${id}" ${settings.start === id ? "selected" : ""}>${label}</option>`).join("")}</select>
-          </label>
+          <h2>Erscheinungsbild</h2>
+          ${settingSelect("theme", "Farbschema")}
+          ${settingSelect("readingSize", "Schriftgröße für Artikel und KI-Chat")}
+          ${settingToggle("reduceMotion", "Weniger Bewegung")}
+        </section>
+        <section>
+          <h2>Spiele & Wettbewerbe</h2>
+          ${settingSelect("start", "Startbereich")}
+          ${settingSelect("kickoffClock", "Zeitformat")}
+          ${settingToggle("compactMatches", "Kompaktansicht")}
+          ${settingToggle("hideScores", "Spielstände in der Übersicht ausblenden")}
+          ${settingToggle("hideTeamLogos", "Vereinslogos in Spiellisten ausblenden")}
+          ${settingToggle("hideLeagueFlags", "Länderflaggen ausblenden")}
+        </section>
+        <section>
+          <h2>Home & Favoriten</h2>
+          <a class="source-link" data-route href="/home/">Meine Mannschaften</a>
+          <a class="source-link" data-route href="/suche/">Vereine und Wettbewerbe suchen</a>
+        </section>
+        <section>
+          <h2>Spielerstatistik</h2>
+          ${settingSelect("statisticMode", "Saisonwerte im Spielerprofil")}
+          ${settingSelect("statisticPrecision", "Maximale Nachkommastellen")}
         </section>
         <section>
           <h2>News</h2>
-          <label class="setting-row">Bilder anzeigen <input type="checkbox" data-setting="images" ${settings.images ? "checked" : ""}></label>
-          <label class="setting-row">Gerüchte ausblenden <input type="checkbox" data-setting="hideRumors" ${settings.hideRumors ? "checked" : ""}></label>
-          <label class="setting-row">X-Vorschauen automatisch laden <input type="checkbox" data-setting="autoX" ${settings.autoX ? "checked" : ""}></label>
+          ${settingSelect("newsTab", "News-Ansicht beim Öffnen")}
+          ${settingSelect("language", "Artikelsprache")}
+          ${settingToggle("images", "Artikelbilder anzeigen")}
+          ${settingToggle("hideRumors", "Gekennzeichnete Gerüchte ausblenden")}
+          ${settingToggle("autoX", "X-Vorschauen automatisch laden")}
           <p>Zum Laden der Vorschau verbindet sich dein Browser mit X.</p>
         </section>
         <section>
-          <h2>Konto</h2>
+          <h2>Goalavo AI</h2>
+          ${settingSelect("answerLength", "Antwortlänge")}
+          ${settingSelect("creditWarning", "Warnung bei niedrigem Credit-Guthaben")}
+          <a class="source-link" data-route href="/tarife/">Tarif und Credits</a>
+        </section>
+        <section>
+          <h2>Konto & Datenschutz</h2>
+          <a class="source-link" data-route href="/profil/">Mein Profil</a>
           <a class="source-link" href="/konto-loeschen/">Konto löschen</a>
         </section>
       </div>
-      <p class="settings-status" id="settings-status" role="status">Die Einstellungen gelten für diesen Browser.</p>
+      <p class="settings-status" id="settings-status" role="status">${state.session ? "Farbschema und Artikelsprache werden mit deinem Konto synchronisiert. Die übrigen Einstellungen gelten für diesen Browser." : "Die Einstellungen gelten für diesen Browser."}</p>
     </section>`;
     view.querySelector("#settings-title")?.setAttribute("tabindex", "-1");
     view.querySelector("#settings-title")?.focus({ preventScroll: true });
+  }
+  async function saveSetting(control) {
+    const key = control.dataset.setting;
+    const choice = settingChoices[key];
+    const value = choice ? control.value : control.checked;
+    if (!Object.hasOwn(settingDefaults, key) || (choice && !choice.some(([option]) => option === value))) return;
+    const status = document.querySelector("#settings-status");
+    const session = state.session;
+    const accountField = key === "language" ? ["news-language", "newsLanguage"] : key === "theme" ? ["appearance", "theme"] : null;
+    if (accountField && session?.token) {
+      control.disabled = true;
+      try {
+        const [endpoint, field] = accountField;
+        const profile = await call("/v1/account/" + endpoint, { method: "PATCH", body: JSON.stringify({ [field]: value }) }, session.token);
+        if (!current() || state.session !== session) return;
+        if (!profile?.id) throw new Error("Die Kontoeinstellung konnte nicht gespeichert werden.");
+        session.profile = { ...session.profile, [field]: profile[field] };
+        state.accountRequest = null;
+        try { localStorage.setItem("goalavo-session", JSON.stringify(session)); } catch {}
+        applyAppearance();
+        if (status) status.textContent = "Kontoeinstellung gespeichert.";
+        return;
+      } catch (error) {
+        control.value = currentSetting(key);
+        if (status) status.textContent = error.message;
+        return;
+      } finally {
+        control.disabled = false;
+      }
+    }
+    settings[key] = value;
+    applyAppearance();
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+      if (status) status.textContent = "Einstellungen gespeichert.";
+    } catch {
+      if (status) status.textContent = accountField && session?.token ? "Kontoeinstellung gespeichert." : "Die Änderung gilt bis zum Neuladen.";
+    }
   }
 
   async function openArticle(id) {
@@ -1253,7 +1544,7 @@
     const revision = ++viewRevision;
     view.innerHTML = '<section class="page-section"><h1>News</h1><p role="status">Artikel wird geladen.</p></section>';
     try {
-      const { data } = await call("/v1/news?language=de", {}, null);
+      const { data } = await call("/v1/news?language=" + newsLanguage(), {}, null);
       if (!activeView(revision)) return;
       state.article = (Array.isArray(data) ? data : []).find(article => article.id === id);
       if (state.article) return renderArticle();
@@ -1281,12 +1572,13 @@
       return showMatches();
     }
     if (tab === "spiel") return openMatch(query.get("id"), dateFromKey(query.get("datum")), query.get("ansicht"));
-    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"));
-    if (tab === "verein" || tab === "spieler") return showEntity(tab, query.get("id"));
+    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"), query.get("ansicht"));
+    if (tab === "verein" || tab === "spieler") return showEntity(tab, query.get("id"), query.get("ansicht"), query.get("liga"));
     if (tab === "suche") return showSearch(query.get("q") || "");
     if (tab === "news") {
       const category = query.get("kategorie");
-      if (newsCategories.some(([id]) => id === category)) state.newsCategory = category;
+      state.newsCategory = newsCategories.some(([id]) => id === category) ? category :
+        settings.newsTab !== "auto" ? settings.newsTab : state.session ? "personal" : "top";
       if (query.get("verein")) state.newsClub = query.get("verein");
       const article = query.get("artikel");
       return article ? openArticle(article) : showNews();
@@ -1294,8 +1586,13 @@
     if (tab === "einstellungen") return showSettings();
     if (tab === "tarife") return showPlans();
     if (tab === "ai") {
-      viewRevision++;
-      return renderChat();
+      const revision = ++viewRevision;
+      renderChat();
+      if (state.session && !state.overview) {
+        await loadAccount();
+        if (activeView(revision) && !document.querySelector("#chat-question")?.value) renderChat();
+      }
+      return;
     }
     return showAccount();
   }
@@ -1427,20 +1724,10 @@
   }, { signal });
   document.addEventListener("change", (event) => {
     if (event.target.id === "table-season") {
-      return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value });
+      return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: event.target.dataset.view === "spiele" ? "spiele" : "" });
     }
     const setting = event.target.dataset?.setting;
-    if (setting === "start" || ["images", "hideRumors", "autoX"].includes(setting)) {
-      settings[setting] = setting === "start" ? event.target.value : event.target.checked;
-      const status = document.querySelector("#settings-status");
-      try {
-        localStorage.setItem(settingsKey, JSON.stringify(settings));
-        if (status) status.textContent = "Einstellungen gespeichert.";
-      } catch {
-        if (status) status.textContent = "Die Änderung gilt bis zum Neuladen.";
-      }
-      return;
-    }
+    if (setting) return saveSetting(event.target);
     if (event.target.id !== "news-club-select") return;
     state.newsClub = event.target.value;
     return navigate("news", { kategorie: "club", verein: state.newsClub });
@@ -1468,7 +1755,7 @@
       try {
         const result = await call("/v1/ai/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: chatPayload(), answerLength: "normal" }),
+          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength }),
         });
         if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
       } catch (error) {
@@ -1538,6 +1825,7 @@
     }
   }, 20000);
 
+  applyAppearance();
   void showRoute();
   if (state.session) void loadAccount();
 })();
