@@ -29,6 +29,14 @@
   const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
   const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
   const playStore = "https://play.google.com/store/apps/details?id=com.goalavo.app";
+  const boardAd = {
+    label: "Eigenwerbung",
+    logo: "/favicon.svg",
+    headline: "Goalavo AI",
+    description: "Frag nach Spielern, Vereinen oder dem nächsten Spiel.",
+    url: "/ai/",
+    action: "KI öffnen",
+  };
   const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
   const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
   const settingChoices = {
@@ -51,6 +59,7 @@
   const xHost = "https://platform.twitter.com";
   const postImages = new Map();
   const checkoutRequests = new Map();
+  let confirmedPlan;
   const checkoutId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const liveStates = new Set(["1H", "2H", "HT", "ET", "BT", "P", "LIVE", "INT"]);
   const featured = [
@@ -296,6 +305,7 @@
 
   function saveSession(session) {
     state.session = session;
+    confirmedPlan = session?.profile?.plan;
     state.overview = null;
     state.accountRequest = null;
     checkoutRequests.clear();
@@ -317,11 +327,13 @@
       if (!current() || state.session?.token !== token || state.accountRequest !== pending) return;
       if (profile.status === "fulfilled" && profile.value?.id) {
         state.session.profile = profile.value;
+        confirmedPlan = profile.value.plan;
         try { localStorage.setItem("goalavo-session", JSON.stringify(state.session)); } catch {}
       }
       if (overview.status === "fulfilled") state.overview = overview.value;
       applyAppearance();
       drawChrome();
+      renderBoardAd();
     }).finally(() => {
       if (state.accountRequest === pending) state.accountRequest = null;
     });
@@ -424,10 +436,32 @@
     return `<a class="fixture" data-route href="${esc(fixturePath(match))}">
       <span class="fixture-time">${matchDate ? `<small>${esc(matchDate)}</small>` : ""}<span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</span></span>
       <span class="sides">
-        <span class="side">${settings.hideTeamLogos ? "" : crest(match.homeLogo, match.home)}<span>${esc(match.home)}</span>${settings.hideScores ? "" : scoreCell(match, 0)}</span>
-        <span class="side">${settings.hideTeamLogos ? "" : crest(match.awayLogo, match.away)}<span>${esc(match.away)}</span>${settings.hideScores ? "" : scoreCell(match, 1)}</span>
+        <span class="side">${settings.hideTeamLogos ? "" : crest(match.homeLogo, match.home)}<span class="fixture-team">${esc(match.home)}</span>${settings.hideScores ? "" : scoreCell(match, 0)}</span>
+        <span class="side">${settings.hideTeamLogos ? "" : crest(match.awayLogo, match.away)}<span class="fixture-team">${esc(match.away)}</span>${settings.hideScores ? "" : scoreCell(match, 1)}</span>
       </span>
     </a>`;
+  }
+  function renderBoardAd() {
+    const slot = view.querySelector("#board-ad");
+    if (!slot) return;
+    const allowed = !state.session?.token || confirmedPlan === "free";
+    slot.hidden = !allowed;
+    if (!allowed) {
+      slot.replaceChildren();
+      return;
+    }
+    if (slot.childElementCount) return;
+    const { label, logo, headline, description, url, action } = boardAd;
+    const localLink = /^\/(?![/\\])/.test(url);
+    const target = localLink ? url : httpsUrl(url)?.href;
+    if (!target) { slot.hidden = true; return; }
+    slot.setAttribute("aria-label", label);
+    slot.innerHTML = `<span class="board-ad-label">${esc(label)}</span>
+      <a ${localLink ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
+        ${/^\/(?![/\\])/.test(logo) ? `<img src="${esc(logo)}" alt="" width="38" height="38">` : ""}
+        <span><strong>${esc(headline)}</strong><small>${esc(description)}</small></span>
+        <span class="board-ad-action">${esc(action)} <span aria-hidden="true">→</span></span>
+      </a>`;
   }
   function renderBoard() {
     const hostBoard = document.querySelector("#board");
@@ -477,7 +511,9 @@
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
         <input class="search" id="filter" aria-label="Mannschaft oder Wettbewerb suchen" placeholder="Mannschaft oder Wettbewerb" value="${esc(state.filter)}" autocomplete="off">
       </div>
+      <aside class="board-ad" id="board-ad" hidden></aside>
       <div id="board"></div>`;
+    renderBoardAd();
     renderBoard();
   }
 
@@ -733,14 +769,68 @@
   function scoreLine(match) {
     return match.score ? match.score.map((score) => esc(score ?? "–")).join(" : ") : "– : –";
   }
+  const absenceCache = new Map();
+  function absencesHtml(entries, match) {
+    const groups = new Map([
+      [match.home, { logo: match.homeLogo, names: new Map() }],
+      [match.away, { logo: match.awayLogo, names: new Map() }],
+    ]);
+    const statuses = {
+      out: "Ausfall", "missing fixture": "Ausfall", injured: "Verletzt", injury: "Verletzt",
+      doubtful: "Fraglich", questionable: "Fraglich", suspended: "Gesperrt", suspension: "Gesperrt",
+    };
+    for (const entry of entries) {
+      const name = nameOf(entry?.player) || entry?.name;
+      if (typeof name !== "string" || !name.trim()) continue;
+      const teamId = providerId(entry.teamId);
+      const team = teamId && teamId === providerId(match.homeId) ? match.home :
+        teamId && teamId === providerId(match.awayId) ? match.away :
+        [...groups.keys()].find(club => sameClub(club, entry.team)) || entry.team || "Nicht zugeordnet";
+      if (!groups.has(team)) groups.set(team, { names: new Map() });
+      const status = String(entry.status || entry.type || "").trim();
+      const reason = String(entry.reason || "").trim();
+      const knownStatus = statuses[status.toLowerCase()];
+      const knownReason = statuses[reason.toLowerCase()];
+      const label = (knownStatus !== "Ausfall" && knownStatus) || knownReason || knownStatus || status || "Gemeldet";
+      const detail = reason && reason.toLowerCase() !== label.toLowerCase() && !statuses[reason.toLowerCase()] ? reason : "";
+      groups.get(team).names.set(name, { label, detail });
+    }
+    if (![...groups.values()].some(group => group.names.size)) return '<p class="muted">Der Anbieter hat für dieses Spiel keine Ausfälle gemeldet.</p>';
+    return `<div class="absence-teams">${[...groups].map(([team, { logo, names }]) => `<section class="absence-team">
+      <h3>${crest(logo, team)}${esc(team)}</h3>
+      ${names.size ? `<ul>${[...names].map(([name, { label, detail }]) => `<li>
+        <span><strong>${esc(name)}</strong>${detail ? `<small>${esc(detail)}</small>` : ""}</span><span class="absence-status">${esc(label)}</span>
+      </li>`).join("")}</ul>` : '<p class="muted">Keine Meldungen für dieses Team.</p>'}
+    </section>`).join("")}</div>`;
+  }
+  async function fillAbsences(match) {
+    const slot = view.querySelector("#absence-list");
+    const id = providerId(match.id);
+    if (!slot || !id) return;
+    let request = absenceCache.get(id);
+    if (!request || request.expires <= Date.now()) {
+      request = { expires: Date.now() + 120_000, promise: call("/v1/live/matches/" + id + "/absences", {}, null) };
+      absenceCache.set(id, request);
+    }
+    slot.innerHTML = '<p class="muted" role="status">Ausfälle werden geladen …</p>';
+    try {
+      const { data } = await request.promise;
+      if (!Array.isArray(data)) throw new Error("Unbekanntes Datenformat.");
+      if (current() && slot.isConnected) slot.innerHTML = absencesHtml(data, match);
+    } catch {
+      if (absenceCache.get(id) === request) absenceCache.delete(id);
+      if (current() && slot.isConnected) slot.innerHTML = '<p class="banner" role="status">Ausfälle konnten gerade nicht geladen werden. <button class="text" type="button" data-retry-absences>Erneut laden</button></p>';
+    }
+  }
   function renderMatch() {
     const match = state.match;
     if (!match) return;
     const data = state.detail?.data || {};
     const live = liveStates.has(match.status);
+    const lineup = state.panel === "aufstellung";
     let body = "";
     if (state.panel === "verlauf") body = eventsHtml(data.events || [], match);
-    else if (state.panel === "aufstellung") body = lineupsHtml(data.lineups || []);
+    else if (lineup) body = lineupsHtml(data.lineups || []);
     else if (state.panel === "statistik") body = statsHtml(data.statistics || []);
     else body = tableHtml(standingGroups(state.standings?.data));
     const meta = [data.round || match.round, data.venue, data.referee, `Spiel-ID ${numericId(match.id)}`].filter(Boolean).join(" · ");
@@ -757,8 +847,11 @@
       ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
       <div class="panels">
         ${matchPanels.map(([id, label]) => `<a href="${esc(fixturePath(match, id))}" data-route data-panel="${id}" ${state.panel === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
+        ${lineup ? '<a class="absence-jump" href="#ausfaelle">Zu den Ausfällen ↓</a>' : ""}
       </div>
-      <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>`;
+      <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>
+      ${lineup ? '<section class="sheet match-absences" id="ausfaelle" aria-labelledby="absences-heading"><h2 id="absences-heading">Gemeldete Ausfälle</h2><div id="absence-list"></div></section>' : ""}`;
+    if (lineup) void fillAbsences(match);
   }
   async function loadMatch(match, revision) {
     const path = "/v1/live/matches/" + numericId(match.id);
@@ -1132,6 +1225,8 @@
     [/\b(?:third[ -]place|3rd[ -]place|spiel um platz 3)\b/i, "Spiel um Platz 3"],
     [/(?:^|\s[-–]\s)(?:finals?|finale)(?:$|\s[-–]\s)/i, "Finale"],
   ];
+  const bracketOrder = new Map(knockoutRounds.map(([, label]) => label)
+    .filter(label => label !== "Spiel um Platz 3").map((label, index) => [label, index]));
   const playoffPhaseNames = new Map([
     ["apertura", "Apertura"], ["clausura", "Clausura"],
     ["championship round", "Meisterrunde"], ["championship group", "Meisterrunde"],
@@ -1170,12 +1265,88 @@
     return [...phases].reverse();
   }
 
+  function bracketPairings(games) {
+    const pairings = new Map();
+    for (const match of games) {
+      const teams = [providerId(match.homeId), providerId(match.awayId)].filter(Boolean);
+      const key = teams.length === 2 ? teams.sort().join(":") : match.id;
+      if (!pairings.has(key)) pairings.set(key, { teams, games: [], previous: [] });
+      pairings.get(key).games.push(match);
+    }
+    return [...pairings.values()];
+  }
+
+  function tournamentBracket(rounds) {
+    if (!rounds.length) return "";
+    const gameHeight = 68;
+    const gap = 14;
+    const columns = [...rounds].sort(([a], [b]) => bracketOrder.get(a) - bracketOrder.get(b))
+      .map(([label, games]) => ({ label, pairings: bracketPairings(games) }));
+    for (const [index, column] of columns.entries()) {
+      const next = columns[index + 1];
+      for (const pairing of column.pairings) {
+        pairing.height = pairing.games.length * gameHeight + 2;
+        if (!next || bracketOrder.get(next.label) !== bracketOrder.get(column.label) + 1) continue;
+        const candidates = next.pairings.filter(target => pairing.teams.some(team => target.teams.includes(team)));
+        if (candidates.length === 1) {
+          pairing.next = candidates[0];
+          pairing.next.previous.push(pairing);
+        }
+      }
+    }
+    function measure(pairing) {
+      pairing.previousHeight = pairing.previous.reduce((height, source, index) =>
+        height + measure(source) + (index ? gap : 0), 0);
+      pairing.branchHeight = Math.max(pairing.height, pairing.previousHeight);
+      return pairing.branchHeight;
+    }
+    function place(pairing, top) {
+      pairing.center = top + pairing.branchHeight / 2;
+      let offset = top + (pairing.branchHeight - pairing.previousHeight) / 2;
+      for (const source of pairing.previous) {
+        place(source, offset);
+        offset += source.branchHeight + gap;
+      }
+    }
+    let height = 0;
+    for (const column of [...columns].reverse()) {
+      for (const pairing of column.pairings.filter(item => !item.next)) {
+        measure(pairing);
+        place(pairing, height);
+        height += pairing.branchHeight + gap;
+      }
+    }
+    height -= gap;
+    return `<div class="bracket-scroll" role="region" aria-label="Turnierbaum" tabindex="0">
+      <div class="bracket-grid" style="--round-count:${columns.length};--bracket-height:${height}px;--bracket-game-height:${gameHeight}px">
+        ${columns.map(({ label, pairings }) => `<section class="bracket-round">
+          <h3>${label}</h3>
+          <div class="bracket-round-matches">
+            ${[...pairings].sort((a, b) => a.center - b.center).map(pairing => {
+              const next = pairing.next;
+              const line = next ? `<span aria-hidden="true" class="bracket-line${next.center < pairing.center ? " goes-up" : ""}"
+                style="--line-top:${Math.min(pairing.center, next.center)}px;--line-height:${Math.abs(pairing.center - next.center)}px"></span>` : "";
+              return `${line}<div class="bracket-pairing" style="--pairing-top:${pairing.center - pairing.height / 2}px">
+                ${pairing.games.map(match => fixture(match, true)).join("")}</div>`;
+            }).join("")}
+          </div>
+        </section>`).join("")}
+      </div>
+    </div>`;
+  }
+
   function playoffHtml(phases) {
     if (!phases.length) return '<p class="empty">Für diese Saison sind keine Playoff-Spiele verfügbar.</p>';
-    return phases.map(([phase, rounds]) => `<section class="playoff-phase"><h2>${esc(phase || "Playoffs")}</h2>
-      <div class="season-schedule">${[...rounds].map(([label, games]) => `<section class="sheet season-fixtures">
-        <h3>${esc(label)}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>
-    </section>`).join("");
+    return phases.map(([phase, rounds]) => {
+      const stages = [...rounds];
+      const bracket = stages.filter(([label]) => bracketOrder.has(label));
+      const groupGames = stages.filter(([label]) => !bracketOrder.has(label));
+      return `<section class="playoff-phase"><h2>${esc(phase || "Playoffs")}</h2>
+        ${tournamentBracket(bracket)}
+        ${groupGames.length ? `<div class="season-schedule">${groupGames.map(([label, games]) => `<section class="sheet season-fixtures">
+          <h3>${esc(label)}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>` : ""}
+      </section>`;
+    }).join("");
   }
 
   async function showLeague(value, selected, requestedPanel) {
@@ -1209,7 +1380,7 @@
       const hasPlayoffs = playoffs.length && (entry?.kind !== "cup" ||
         playoffs.reduce((count, [, rounds]) => count + [...rounds.values()].reduce((total, games) => total + games.length, 0), 0) < matches.length);
       const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
-      view.innerHTML = `<section class="page-section league-page"><header class="entity-header">
+      view.innerHTML = `<section class="page-section league-page${panel === "playoffs" ? " playoff-page" : ""}"><header class="entity-header">
         ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
         <div><h1>${esc(title)}</h1><p class="muted">${entry?.country ? esc(countryLabel(entry.country)) + " · " : ""}Wettbewerbs-ID ${esc(id.split("-").pop())}</p></div>
         <label>Saison <select id="table-season" data-competition="${id}" data-view="${panel}">
@@ -1491,8 +1662,10 @@
     const web = state.overview?.billing?.web;
     const products = new Map(web?.available && Array.isArray(web.products) ? web.products.map(product => [product.id, product.cents]) : []);
     const canSubscribe = state.session?.profile?.plan === "free";
-    const buyButton = (id, cents, label, style = "primary") => products.get(id) === cents ?
-      `<button class="${style}" type="button" data-web-purchase="${id}">${label}</button>` : "";
+    const buyButton = (id, cents, label, style = "primary", allowed = true) => {
+      const enabled = allowed && products.get(id) === cents;
+      return `<button class="${style}" type="button" ${enabled ? `data-web-purchase="${id}"` : 'disabled aria-describedby="shop-availability"'}>${label}</button>`;
+    };
     const plans = [
       ["Free", 0, 0, 12, "Mit Werbung"],
       ["Pro", 699, 6999, 75, "Werbefrei"],
@@ -1504,7 +1677,10 @@
     });
     view.innerHTML = `<section class="page-section"><h1>Tarife und Credits</h1>
       ${Number.isFinite(remaining) ? `<p class="balance"><strong>${remaining.toLocaleString("de-DE")} Credits verfügbar</strong></p>` : ""}
-      ${!state.session ? '<p><a data-route href="/profil/?weiter=tarife">Anmelden</a>, um deinen Credit-Stand zu sehen.</p>' : ""}
+      ${!state.session ? '<p id="shop-availability" class="shop-availability"><a data-route href="/profil/?weiter=tarife">Anmelden</a>, um die Kaufoptionen für dein Konto zu sehen.</p>' :
+        !products.size ? '<p id="shop-availability" class="shop-availability">Webkäufe sind noch nicht freigeschaltet. Die Kaufbuttons werden mit der Freigabe des Stripe-Checkouts aktiv.</p>' :
+        !canSubscribe ? '<p id="shop-availability" class="shop-availability">Du hast bereits ein Abo. Änderungen nimmst du beim jeweiligen Anbieter vor.</p>' :
+        '<p id="shop-availability" class="shop-availability">Käufe werden deinem Goalavo-Konto gutgeschrieben und sind auch in der App verfügbar.</p>'}
       ${web?.mode === "test" ? '<p class="banner">Stripe-Testmodus. Verwende eine Testkarte.</p>' : ""}
       <p class="payment-status" id="payment-status" role="status">${esc(notice)}</p>
       <div class="plans-grid">${plans.map(([name, monthly, yearly, credits, ads]) => {
@@ -1514,15 +1690,14 @@
           ${active ? '<p class="plan-current">Dein Tarif</p>' : ""}
           <p class="plan-price">${price(monthly)} <small>pro Monat</small></p>${yearly ? `<p>${price(yearly)} im Jahr</p>` : ""}
           <p>${credits} Credits im Monat · ${ads}</p>
-          ${canSubscribe && monthly && products.size ? `<div class="plan-actions">${buyButton(key + "-monthly", monthly, "Monatsabo wählen")}
-            ${buyButton(key + "-annual", yearly, "Jahresabo wählen", "favorite-button")}</div>` : ""}</article>`;
+          ${monthly ? `<div class="plan-actions">${buyButton(key + "-monthly", monthly, "Monatsabo wählen", "primary", canSubscribe)}
+            ${buyButton(key + "-annual", yearly, "Jahresabo wählen", "favorite-button", canSubscribe)}</div>` : ""}</article>`;
       }).join("")}</div>
       <h2>Credits nachkaufen</h2>
       <div class="plans-grid">${packs.map(([credits, cents]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3>
         <p class="plan-price">${price(cents)}</p>${buyButton("credits-" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
       ${web?.canManage ? '<p><button class="favorite-button" type="button" data-web-portal>Web-Abo und Rechnungen verwalten</button></p>' : ""}
-      <p>${products.size ? "Mit Stripe bezahlte Käufe gelten für dein Goalavo-Konto. Google-Play-Abos verwaltest du in der Android-App." :
-        "Abos und Credit-Pakete werden über Google Play in der Android-App verwaltet."}</p>
+      <p>Google-Play-Abos verwaltest du in der Android-App.</p>
       <a class="primary" href="${playStore}" target="_blank" rel="noopener noreferrer">Goalavo bei Google Play</a>
     </section>`;
   }
@@ -1822,6 +1997,7 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
+    if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
     const link = target.closest("a[data-route]");
     if (link && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
       const url = new URL(link.href);
