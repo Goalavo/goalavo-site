@@ -30,14 +30,6 @@
   const tabs = [["home", "Home"], ["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
   const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
   const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
-  const boardAd = {
-    label: "Eigenwerbung",
-    logo: "/favicon.svg",
-    headline: "Goalavo AI",
-    description: "Frag nach Spielern, Vereinen oder dem nächsten Spiel.",
-    url: "/ai/",
-    action: "KI öffnen",
-  };
   const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
   const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
   const settingChoices = {
@@ -384,6 +376,7 @@
     else settingsButton?.removeAttribute("aria-current");
     const creditLink = document.querySelector("#credits");
     if (creditLink) {
+      creditLink.hidden = !state.session;
       const count = state.overview?.credits?.remaining;
       creditLink.textContent = state.session && Number.isFinite(count) ? `${count.toLocaleString("de-DE")} Credits` : "Credits";
       if (state.tab === "tarife") creditLink.setAttribute("aria-current", "page");
@@ -565,21 +558,11 @@
       pushAdsense(slot);
       return;
     }
-    delete slot.dataset.adSlot;
-    if (slot.querySelector(".adsense-unit")) slot.replaceChildren();
-    if (slot.childElementCount) return;
-    const { label, logo, headline, description, url, action } = boardAd;
-    const localLink = /^\/(?![/\\])/.test(url);
-    const target = localLink ? url : httpsUrl(url)?.href;
-    if (!target) { slot.hidden = true; return; }
-    slot.hidden = false;
-    slot.setAttribute("aria-label", label);
-    slot.innerHTML = `<span class="board-ad-label">${esc(label)}</span>
-      <a ${localLink ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
-        ${/^\/(?![/\\])/.test(logo) ? `<img src="${esc(logo)}" alt="" width="38" height="38">` : ""}
-        <span><strong>${esc(headline)}</strong><small>${esc(description)}</small></span>
-        <span class="board-ad-action">${esc(action)} <span aria-hidden="true">→</span></span>
-      </a>`;
+    if (!slotId) {
+      slot.hidden = true;
+      delete slot.dataset.adSlot;
+      slot.replaceChildren();
+    }
   }
   function renderBoard() {
     const hostBoard = document.querySelector("#board");
@@ -628,8 +611,8 @@
           <button type="button" data-scope="all" ${state.scope === "all" ? 'aria-current="page"' : ""}>Alle Ligen</button>
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
       </div>
-      <aside class="board-ad" id="board-ad" hidden></aside>
-      <div id="board"></div>`;
+      <div id="board"></div>
+      <aside class="board-ad" id="board-ad" hidden></aside>`;
     renderBoardAd();
     renderBoard();
   }
@@ -2262,6 +2245,21 @@
     if (searchForm && tab === "suche") searchForm.value = query.get("q") || "";
     state.tab = tab;
     view.dataset.route = tab;
+    document.title = {
+      home: "Meine Mannschaften",
+      spiele: "Fußball heute",
+      live: "Live-Spiele",
+      news: "Fußball-News",
+      ai: "Goalavo AI",
+      suche: "Suche",
+      tarife: "Tarife",
+      profil: "Profil",
+      einstellungen: "Einstellungen",
+      spiel: "Spiel",
+      tabelle: "Tabelle",
+      verein: "Verein",
+      spieler: "Spieler",
+    }[tab] + " · Goalavo";
     state.error = "";
     state.match = null;
     state.article = null;

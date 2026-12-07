@@ -161,7 +161,7 @@ footer p { margin: 0 0 8px; }
   white-space: nowrap;
 }
 .goalavo .header-icon { width: 44px; padding: 0; flex: 0 0 44px; }
-.goalavo .credit-link[aria-current="page"], .goalavo .header-icon[aria-current="page"] {
+.goalavo .credit-link[hidden] { display: none; }
   color: var(--card); background: var(--green); border-color: var(--green);
 }
 .goalavo .global-search {
