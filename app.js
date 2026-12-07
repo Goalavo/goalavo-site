@@ -454,7 +454,45 @@
     </a>`;
   }
   function adsAllowed() {
-    return !state.session?.token || confirmedPlan === "free";
+    return (!state.session?.token || confirmedPlan === "free") && !adsQuietRoute();
+  }
+  function adsQuietRoute() {
+    return ["ai", "tarife", "profil", "einstellungen"].includes(state.tab);
+  }
+  function loadAdConfig() {
+    if (!sideAdsRequest) {
+      sideAdsRequest = fetch("/ads.json", { signal, cache: "no-cache" })
+        .then((response) => response.ok ? response.json() : null)
+        .catch(() => null);
+    }
+    return sideAdsRequest;
+  }
+  function adsenseClient(config) {
+    const client = String(config?.adsense?.client || "").trim();
+    return /^ca-pub-\d{10,20}$/.test(client) ? client : "";
+  }
+  function adsenseSlot(config, name) {
+    const slot = String(config?.adsense?.slots?.[name] || "").trim();
+    return /^\d{6,20}$/.test(slot) ? slot : "";
+  }
+  function loadAdsense(client) {
+    if (document.querySelector("script[data-goalavo-adsense]")) return;
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(client);
+    script.crossOrigin = "anonymous";
+    script.dataset.goalavoAdsense = client;
+    document.head.appendChild(script);
+  }
+  function adsenseHtml(client, slot) {
+    return `<div class="adsense-unit"><span class="board-ad-label">Anzeige</span>
+      <ins class="adsbygoogle" style="display:block" data-ad-client="${esc(client)}" data-ad-slot="${esc(slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;
+  }
+  function pushAdsense(root) {
+    for (const unit of root.querySelectorAll("ins.adsbygoogle:not([data-adsbygoogle-status])")) {
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); }
+      catch { /* A second push on the same unit is ignored. */ }
+    }
   }
   function sideAdHtml(ad) {
     if (typeof ad?.headline !== "string" || !ad.headline.trim() || typeof ad.url !== "string") return "";
@@ -480,39 +518,61 @@
     if (!adsAllowed()) {
       for (const slot of adRails) {
         slot.hidden = true;
+        delete slot.dataset.adMarkup;
         slot.replaceChildren();
       }
       return;
     }
-    if (!sideAdsRequest) {
-      sideAdsRequest = fetch("/ads.json", { signal, cache: "no-cache" })
-        .then(response => response.ok ? response.json() : null)
-        .then(config => ({ left: sideAdHtml(config?.left), right: sideAdHtml(config?.right) }))
-        .catch(() => ({}));
-    }
-    const ads = await sideAdsRequest;
+    const config = await loadAdConfig();
     if (!current() || !adsAllowed()) return;
+    const client = adsenseClient(config);
+    if (client) loadAdsense(client);
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
-      const ad = ads[placement];
+      const slotId = client && adsenseSlot(config, placement);
+      const ad = slotId ? `<div class="side-ad">${adsenseHtml(client, slotId)}</div>` : sideAdHtml(config?.[placement]);
       slot.hidden = !ad;
-      if (ad && !slot.childElementCount) slot.innerHTML = ad;
+      if (!ad) {
+        delete slot.dataset.adMarkup;
+        slot.replaceChildren();
+        continue;
+      }
+      if (slot.dataset.adMarkup === ad) continue;
+      slot.dataset.adMarkup = ad;
+      slot.innerHTML = ad;
+      if (slotId) pushAdsense(slot);
     }
   }
-  function renderBoardAd() {
+  async function renderBoardAd() {
     const slot = view.querySelector("#board-ad");
     if (!slot) return;
-    const allowed = adsAllowed();
-    slot.hidden = !allowed;
-    if (!allowed) {
+    if (!adsAllowed()) {
+      slot.hidden = true;
       slot.replaceChildren();
       return;
     }
+    const config = await loadAdConfig();
+    if (!current() || !slot.isConnected || !adsAllowed()) return;
+    const client = adsenseClient(config);
+    const slotId = client && adsenseSlot(config, "board");
+    if (slotId) {
+      if (slot.dataset.adSlot === slotId) return;
+      loadAdsense(client);
+      slot.hidden = false;
+      slot.dataset.adSlot = slotId;
+      slot.setAttribute("aria-label", "Anzeige");
+      slot.innerHTML = adsenseHtml(client, slotId);
+      pushAdsense(slot);
+      return;
+    }
+    delete slot.dataset.adSlot;
+    if (slot.querySelector(".adsense-unit")) slot.replaceChildren();
     if (slot.childElementCount) return;
     const { label, logo, headline, description, url, action } = boardAd;
     const localLink = /^\/(?![/\\])/.test(url);
     const target = localLink ? url : httpsUrl(url)?.href;
     if (!target) { slot.hidden = true; return; }
+    slot.hidden = false;
     slot.setAttribute("aria-label", label);
     slot.innerHTML = `<span class="board-ad-label">${esc(label)}</span>
       <a ${localLink ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
@@ -1050,6 +1110,23 @@
     </section>`;
     if (focus) view.querySelector(`[data-news-category="${focus}"]`)?.focus();
     else if (activeElement?.id === "news-club-select") view.querySelector("#news-club-select")?.focus();
+    void insertNewsAd();
+  }
+  async function insertNewsAd() {
+    if (!adsAllowed() || state.tab !== "news") return;
+    const feed = view.querySelector(".feed");
+    if (!feed || feed.querySelector(".feed-ad") || feed.children.length < 4) return;
+    const config = await loadAdConfig();
+    if (!current() || !feed.isConnected || !adsAllowed()) return;
+    const client = adsenseClient(config);
+    const slotId = client && adsenseSlot(config, "feed");
+    if (!slotId) return;
+    loadAdsense(client);
+    const card = document.createElement("article");
+    card.className = "story feed-ad";
+    card.innerHTML = adsenseHtml(client, slotId);
+    feed.children[Math.min(5, feed.children.length - 1)].after(card);
+    pushAdsense(card);
   }
   async function showNews() {
     const revision = ++viewRevision;
@@ -2189,6 +2266,7 @@
     state.match = null;
     state.article = null;
     drawChrome();
+    void renderSideAds();
     if (tab === "home") return showHome();
     if (tab === "spiele" || tab === "live") {
       state.date = dateFromKey(query.get("datum")) || new Date();

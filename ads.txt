@@ -1,0 +1,3 @@
+# Diese Datei wird gültig, sobald die AdSense-Publisher-ID feststeht.
+# Die Zahlen hinter pub- müssen exakt die ID aus AdSense sein, ohne ca-.
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

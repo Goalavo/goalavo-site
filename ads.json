@@ -1,4 +1,13 @@
 {
+  "adsense": {
+    "client": "",
+    "slots": {
+      "left": "",
+      "right": "",
+      "board": "",
+      "feed": ""
+    }
+  },
   "left": {
     "headline": "Goalavo News",
     "description": "Lies Fußball-News und Transfermeldungen zu deinen Vereinen.",
