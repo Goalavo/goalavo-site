@@ -112,12 +112,14 @@ footer p { margin: 0 0 8px; }
 .goalavo .bar {
   width: 100%;
   max-width: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 28rem) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   margin: 0;
   padding: 12px 0;
 }
+.goalavo .bar-start { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .goalavo .mark {
   letter-spacing: -0.04em;
   font-size: 22px;
@@ -146,7 +148,7 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo nav a[aria-current="page"] { background: var(--green); color: var(--on-accent); }
 .goalavo nav em { margin-left: 6px; font-style: normal; font-size: 12px; }
-.goalavo .top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.goalavo .top-actions { display: flex; align-items: center; gap: 6px; justify-self: end; }
 .goalavo .credit-link, .goalavo .header-icon {
   display: inline-flex;
   justify-content: center;
@@ -162,14 +164,15 @@ footer p { margin: 0 0 8px; }
 }
 .goalavo .header-icon { width: 44px; padding: 0; flex: 0 0 44px; }
 .goalavo .credit-link[hidden] { display: none; }
+.goalavo .credit-link[aria-current="page"], .goalavo .header-icon[aria-current="page"] {
   color: var(--card); background: var(--green); border-color: var(--green);
 }
 .goalavo .global-search {
   display: flex;
-  flex: 0 1 24rem;
+  width: 100%;
   min-width: 0;
   align-items: center;
-  margin-left: auto;
+  justify-self: center;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
@@ -1095,10 +1098,12 @@ footer p { margin: 0 0 8px; }
   .goalavo .days .strip button { flex: 1; }
 }
 @media (max-width: 880px) {
-  .goalavo .bar { flex-wrap: wrap; }
+  .goalavo .bar { display: flex; flex-wrap: wrap; gap: 12px; }
+  .goalavo .bar-start { display: contents; }
   .goalavo nav { order: 2; width: 100%; margin: 0; justify-content: space-between; }
   .goalavo nav a { flex: 1; padding-inline: 5px; }
   .goalavo .global-search { order: 3; flex-basis: 100%; }
+  .goalavo .top-actions { order: 1; margin-left: auto; }
 }
 @media (max-width: 720px) {
   .goalavo .bar { flex-wrap: wrap; padding: 10px 0; }
