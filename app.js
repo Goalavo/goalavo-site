@@ -420,12 +420,15 @@
     const score = match.score?.[side];
     return score == null ? '<b class="dash">–</b>' : `<b>${esc(score)}</b>`;
   }
-  function fixture(match, withDate = false) {
+  function fixture(match, timeDetail = "") {
     const live = liveStates.has(match.status);
-    const date = withDate === true ? new Date(match.kickoff) : null;
-    const matchDate = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) : "";
+    const status = statusLabel(match);
+    const date = timeDetail === true ? new Date(match.kickoff) : null;
+    const time = timeDetail === "kickoff" ? kickoff(match) : "";
+    const detail = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) :
+      time && time !== status ? time : "";
     return `<a class="fixture" data-route href="${esc(fixturePath(match))}">
-      <span class="fixture-time">${matchDate ? `<small>${esc(matchDate)}</small>` : ""}<span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(statusLabel(match))}</span></span>
+      <span class="fixture-time">${detail ? `<small>${esc(detail)}</small>` : ""}<span class="status ${live ? "live" : ""}">${live ? '<i class="live-dot"></i>' : ""}${esc(status)}</span></span>
       <span class="sides">
         <span class="side">${settings.hideTeamLogos ? "" : crest(match.homeLogo, match.home)}<span class="fixture-team">${esc(match.home)}</span>${settings.hideScores ? "" : scoreCell(match, 0)}</span>
         <span class="side">${settings.hideTeamLogos ? "" : crest(match.awayLogo, match.away)}<span class="fixture-team">${esc(match.away)}</span>${settings.hideScores ? "" : scoreCell(match, 1)}</span>
@@ -1204,7 +1207,7 @@
   }
   const finishedMatches = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
 
-  function competitionGames(matches) {
+  function clubGamesHtml(matches) {
     if (!matches.length) return '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
     const completed = matches.filter(match => finishedMatches.has(match.status)).sort((a, b) => b.kickoff.localeCompare(a.kickoff));
     const next = matches.filter(match => !finishedMatches.has(match.status)).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
@@ -1235,6 +1238,132 @@
     ["conference league group", "Conference-League-Runde"], ["conference league play-offs", "Conference-League-Playoffs"],
   ]);
   const playoffGroup = /\b(?:play[ -]?offs?|play[ -]?outs?|knock[ -]?outs?|relegation|promotion|championship (?:round|group|stage|series)|title group|(?:europa|conference) league group|abstiegsrunde|aufstiegsrunde|meisterrunde|liguilla|torneo reducido|barrages?|[cq]uadrangulares?)\b/i;
+  const leaguePhaseNames = new Map([
+    ["regular season", "Spielplan"], ["season", "Spielplan"],
+    ["league stage", "Ligaphase"], ["league phase", "Ligaphase"],
+    ["group stage", "Gruppenphase"], ["group phase", "Gruppenphase"],
+    ["1st phase", "1. Phase"], ["2nd phase", "2. Phase"],
+  ]);
+  const shortMatchDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+  const longMatchDate = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+
+  function knockoutRound(source, competition) {
+    return (competition === dfbPokal && dfbRoundAliases.get(source.toLowerCase())) ||
+      knockoutRounds.find(([pattern]) => pattern.test(source))?.[1];
+  }
+
+  function schedulePhase(source, competition) {
+    const key = source.toLowerCase();
+    if (competition === "api-football-league-128") {
+      if (key === "1st phase") return "Apertura";
+      if (key === "2nd phase") return "Clausura";
+    }
+    if (/^group [a-z0-9]+$/i.test(source)) return "Gruppenphase";
+    return leaguePhaseNames.get(key) || playoffPhaseNames.get(key) || source || "Spielplan";
+  }
+
+  function scheduleRound(match, competition, date, playoffPhase) {
+    const source = String(match.round || "").trim();
+    const knockout = knockoutRound(source, competition);
+    if (knockout) {
+      const prefix = source.split(/\s+[-–]\s+/);
+      const stage = playoffPhase || (prefix.length > 1 ? schedulePhase(prefix[0], competition) : "");
+      const phase = stage ? stage + " · K.-o.-Phase" : "K.-o.-Phase";
+      return { phase, key: knockout.toLowerCase(), title: (competition === dfbPokal && dfbRoundLabels.get(knockout)) || knockout };
+    }
+    const qualifier = /^(\d+)(?:st|nd|rd|th) qualifying round( replays)?$/i.exec(source);
+    if (qualifier) {
+      return { phase: "Qualifikation", key: source.toLowerCase(), title: `${qualifier[1]}. Qualifikationsrunde${qualifier[2] ? " (Wiederholung)" : ""}` };
+    }
+    if (/qualif|preliminary|vorrunde/i.test(source)) {
+      return { phase: "Qualifikation", key: source.toLowerCase(), title: source };
+    }
+    const numbered = /^(.*?)\s*[-–—]\s*(\d+)$/.exec(source) ||
+      /^(regular season|season|league stage|league phase|group stage|matchday|spieltag|week|jornada)\s+(\d+)$/i.exec(source);
+    const bareDay = /^\d+$/.test(source);
+    if (numbered || bareDay) {
+      const prefix = numbered?.[1].trim() || "";
+      const number = Number(numbered?.[2] || source);
+      const phase = /^(matchday|spieltag|week|jornada)$/i.test(prefix) ? "Spielplan" : schedulePhase(prefix, competition);
+      return { phase, key: String(number), title: `${number}. Spieltag`, number };
+    }
+    if (source) {
+      const phase = playoffGroup.test(source) ? "Playoffs" : "Spielplan";
+      return { phase, key: source.toLowerCase(), title: source };
+    }
+    return { phase: "Spielplan", key: dayKey(date), title: longMatchDate.format(date), chip: shortMatchDate.format(date) };
+  }
+
+  function competitionSchedule(matches, competition, playoffs) {
+    const phases = new Map();
+    const playoffPhases = new Map(playoffs.flatMap(([phase, rounds]) =>
+      [...rounds.values()].flatMap(games => games.map(match => [match.id, phase]))));
+    const now = Date.now();
+    for (const match of [...matches].sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff))) {
+      const date = new Date(match.kickoff);
+      if (!Number.isFinite(date.getTime())) continue;
+      const { phase, key, title, number, chip } = scheduleRound(match, competition, date, playoffPhases.get(match.id));
+      const phaseKey = phase.toLowerCase();
+      if (!phases.has(phaseKey)) phases.set(phaseKey, { key: phaseKey, title: phase, rounds: new Map() });
+      const section = phases.get(phaseKey);
+      if (!section.rounds.has(key)) section.rounds.set(key, { key, title, number, chip, days: new Map(), proximity: Infinity });
+      const round = section.rounds.get(key);
+      const day = dayKey(date);
+      if (!round.days.has(day)) round.days.set(day, []);
+      round.days.get(day).push(match);
+      const distance = liveStates.has(match.status) ? -1 : Math.abs(date.getTime() - now);
+      round.proximity = Math.min(round.proximity, distance);
+    }
+    return [...phases.values()].map(phase => {
+      const rounds = [...phase.rounds.values()];
+      if (rounds.every(round => round.number != null)) rounds.sort((a, b) => a.number - b.number);
+      const current = rounds.reduce((nearest, round) => round.proximity < nearest.proximity ? round : nearest);
+      return { ...phase, rounds, current };
+    });
+  }
+
+  let scheduleView;
+  function renderCompetitionSchedule({ slot, competition, year, phases }, phaseKey, roundKey) {
+    const base = { liga: competition, saison: year, ansicht: "spiele" };
+    const fallback = phases.reduce((nearest, phase) => !nearest || phase.current.proximity < nearest.current.proximity ? phase : nearest, null);
+    const phase = phases.find(item => item.key === phaseKey) || fallback;
+    const rounds = phase?.rounds || [];
+    const round = rounds.find(item => item.key === roundKey) || phase?.current;
+    const path = item => routePath("tabelle", { ...base, phase: phases.length > 1 ? phase.key : "", runde: item?.key });
+    const destination = path(round);
+    if (location.pathname + location.search !== destination) history.replaceState(null, "", destination);
+    if (!round) {
+      slot.innerHTML = '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
+      return;
+    }
+    const focus = slot.contains(document.activeElement) ? document.activeElement.id || "round" : "";
+    const index = rounds.indexOf(round);
+    const step = (other, label, arrow) => other ?
+      `<a class="matchday-step" data-route href="${esc(path(other))}" aria-label="${label}">${arrow}</a>` :
+      `<button class="matchday-step" type="button" aria-label="${label}" disabled>${arrow}</button>`;
+    slot.innerHTML = `${phases.length > 1 ? `<label class="matchday-phase">Phase
+      <select id="schedule-phase" data-competition="${competition}" data-season="${year}">
+        ${phases.map(item => `<option value="${esc(item.key)}" ${item === phase ? "selected" : ""}>${esc(item.title)}</option>`).join("")}
+      </select></label>` : ""}
+      ${rounds.length > 1 ? `<div class="matchday-picker" role="navigation" aria-label="Spieltage und Runden">
+        ${step(rounds[index - 1], "Vorherige Runde", "‹")}
+        <div class="matchday-strip">${rounds.map(item => `<a data-route href="${esc(path(item))}" aria-label="${esc(item.title)}"
+          ${item === round ? 'aria-current="page"' : ""}>${esc(item.number ?? item.chip ?? item.title)}</a>`).join("")}</div>
+        ${step(rounds[index + 1], "Nächste Runde", "›")}
+      </div>` : ""}
+      <section class="sheet matchday-games" aria-labelledby="selected-matchday">
+        <h2 id="selected-matchday" tabindex="-1">${esc(round.title)}</h2>
+        ${[...round.days].map(([day, games]) => `<section class="matchday-date">
+          ${round.key === day ? "" : `<h3><time datetime="${day}">${esc(longMatchDate.format(dateFromKey(day)))}</time></h3>`}
+          ${games.map(match => fixture(match, "kickoff")).join("")}
+        </section>`).join("")}
+      </section>`;
+    const strip = slot.querySelector(".matchday-strip");
+    const chip = strip?.querySelector('[aria-current="page"]');
+    if (chip) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+    if (focus === "schedule-phase") slot.querySelector("#schedule-phase")?.focus({ preventScroll: true });
+    else if (focus) (chip || slot.querySelector("#selected-matchday"))?.focus({ preventScroll: true });
+  }
 
   function playoffRounds(matches, competition) {
     const phases = new Map();
@@ -1251,8 +1380,7 @@
         seenPhases.add(explicitPhase);
         currentPhase = explicitPhase;
       }
-      const knockout = (competition === dfbPokal && dfbRoundAliases.get(source.toLowerCase())) ||
-        knockoutRounds.find(([pattern]) => pattern.test(source))?.[1];
+      const knockout = knockoutRound(source, competition);
       if (!knockout && !playoffGroup.test(source)) continue;
       const phase = explicitPhase || (prefix && playoffGroup.test(prefix) ? prefix : "") ||
         (competition === "api-football-league-128" ? currentPhase : "") || "";
@@ -1350,10 +1478,14 @@
     }).join("");
   }
 
-  async function showLeague(value, selected, requestedPanel) {
+  async function showLeague(value, selected, requestedPanel, phaseKey, roundKey) {
     const revision = ++viewRevision;
     const id = leagueId(value);
     if (!id) return showRouteMessage("Tabelle", "Wähle über die Suche eine Liga aus.", routePath("suche"));
+    if (requestedPanel === "spiele" && scheduleView?.slot.isConnected &&
+        scheduleView.competition === id && String(scheduleView.year) === selected) {
+      return renderCompetitionSchedule(scheduleView, phaseKey, roundKey);
+    }
     view.innerHTML = '<section class="page-section"><h1>Tabelle</h1><p role="status">Die Tabelle wird geladen.</p></section>';
     try {
       const [{ data }, catalog] = await Promise.all([
@@ -1380,7 +1512,7 @@
       const panelLink = (panelId, label) => `<a data-route href="${routePath("tabelle", { liga: id, saison: season.year, ansicht: panelId === "tabelle" ? "" : panelId })}"
         ${panel === panelId ? 'aria-current="page"' : ""}>${label}</a>`;
       const path = routePath("tabelle", { liga: id, saison: season.year, ansicht: panel === "tabelle" ? "" : panel });
-      if (location.pathname + location.search !== path) history.replaceState(null, "", path);
+      if (panel !== "spiele" && location.pathname + location.search !== path) history.replaceState(null, "", path);
       const bracketLabel = cup ? "Turnierbaum" : "Playoffs";
       const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
       view.innerHTML = `<section class="page-section league-page${panel === "playoffs" ? " playoff-page" : ""}"><header class="entity-header">
@@ -1393,7 +1525,14 @@
       ${!cup || playoffs.length || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
         ${!cup ? panelLink("tabelle", "Tabelle") : ""}${panelLink("spiele", "Spiele")}
         ${playoffs.length || panel === "playoffs" ? panelLink("playoffs", bracketLabel) : ""}</div>` : ""}
-      ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs, id, cup) : competitionGames(matches)}</section>`;
+      ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs, id, cup) : '<div id="competition-matchdays"></div>'}</section>`;
+      if (panel === "spiele") {
+        scheduleView = {
+          slot: view.querySelector("#competition-matchdays"), competition: id, year: season.year,
+          phases: competitionSchedule(matches, id, playoffs),
+        };
+        renderCompetitionSchedule(scheduleView, phaseKey, roundKey);
+      }
       if (panel === "tabelle") void matchesRequest.then(({ matches }) => {
         if (activeView(revision) && matches && playoffRounds(matches, id).length) {
           view.querySelector(".competition-panels")?.insertAdjacentHTML("beforeend", panelLink("playoffs", "Playoffs"));
@@ -1543,7 +1682,7 @@
       };
       if (panel === "spiele") {
         const matches = await clubGames();
-        if (activeView(revision)) slot.innerHTML = competitionGames(matches);
+        if (activeView(revision)) slot.innerHTML = clubGamesHtml(matches);
         return;
       }
       if (!competitions.length) { slot.innerHTML = ""; return; }
@@ -1936,7 +2075,7 @@
       return showMatches();
     }
     if (tab === "spiel") return openMatch(query.get("id"), dateFromKey(query.get("datum")), query.get("ansicht"));
-    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"), query.get("ansicht"));
+    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"), query.get("ansicht"), query.get("phase"), query.get("runde"));
     if (tab === "verein" || tab === "spieler") return showEntity(tab, query.get("id"), query.get("ansicht"), query.get("liga"));
     if (tab === "suche") return showSearch(query.get("q") || "");
     if (tab === "news") {
@@ -2084,6 +2223,10 @@
     }
   }, { signal });
   document.addEventListener("change", (event) => {
+    if (event.target.id === "schedule-phase") {
+      const { competition, season } = event.target.dataset;
+      return navigate("tabelle", { liga: competition, saison: season, ansicht: "spiele", phase: event.target.value });
+    }
     if (event.target.id === "table-season") {
       const panel = event.target.dataset.view;
       return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
