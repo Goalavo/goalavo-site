@@ -2036,7 +2036,7 @@
       }).join("")}</div>
       <h2>Credits nachkaufen</h2>
       <div class="plans-grid">${packs.map(([credits, cents]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3>
-        <p class="plan-price">${price(cents)}</p>${buyButton("credits-" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
+        <p class="plan-price">${price(cents)}</p>${buyButton("credits_" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
       ${web?.canManage ? '<p><button class="favorite-button" type="button" data-web-portal>Web-Abo und Rechnungen verwalten</button></p>' : ""}
     </section>`;
   }
