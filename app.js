@@ -1991,8 +1991,8 @@
     };
     const plans = [
       ["Free", 0, 0, 12, "Mit Werbung"],
-      ["Pro", 699, 6999, 75, "Werbefrei"],
-      ["Elite", 1199, 11999, 150, "Werbefrei"],
+      ["Pro", 699, 6999, 75, "Werbefrei · Deep Search"],
+      ["Elite", 1199, 11999, 150, "Werbefrei · Deep Search"],
     ];
     const packs = [[15, 249], [40, 499], [100, 1099]];
     const price = cents => (cents / 100).toLocaleString("de-DE", {
