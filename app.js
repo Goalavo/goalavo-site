@@ -146,8 +146,8 @@
     article: null,
     chat: [],
     chatError: "",
-    chatModel: "goalavo",
-    grokOffer: false,
+    chatModel: "match",
+    deepOffer: false,
     session: initialSession,
     overview: null,
     error: "",
@@ -1265,12 +1265,12 @@
             ${state.asking ? '<p class="chat-pending" role="status">Goalavo AI sucht nach einer Antwort …</p>' : ""}
           </div>
           <div class="chat-input">
-            ${state.grokOffer ? `<div class="plan-card grok-offer"><h2>Jetzt auf Pro upgraden</h2><p>Grok holt dir die Antwort. Das gibt es in Pro und Elite.</p><a class="primary" data-route href="/tarife/">Jetzt auf Pro upgraden</a></div>` : ""}
+            ${state.deepOffer ? `<div class="plan-card deep-offer"><h2>Jetzt auf Pro upgraden</h2><p>Deep holt dir die Antwort. Das gibt es in Pro und Elite.</p><a class="primary" data-route href="/tarife/">Jetzt auf Pro upgraden</a></div>` : ""}
             ${state.chatError ? `<p class="banner" role="alert">${esc(state.chatError)}</p>` : ""}
             ${signedIn ? `<form class="composer" id="ask">
               <div class="ai-modes" role="group" aria-label="Assistent">
-                <button type="button" data-model="goalavo" aria-pressed="${state.chatModel !== "grok"}">Goalavo</button>
-                <button type="button" data-model="grok" aria-pressed="${state.chatModel === "grok"}">Grok</button>
+                <button type="button" data-model="match" aria-pressed="${state.chatModel !== "deep"}">Match</button>
+                <button type="button" data-model="deep" aria-pressed="${state.chatModel === "deep"}">Deep</button>
               </div>
               <label for="chat-question">Deine Frage</label>
               <div class="composer-row">
@@ -2416,12 +2416,12 @@
     if (model && document.querySelector("#ask")) {
       const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
       const draft = document.querySelector("#chat-question")?.value || "";
-      if (model.dataset.model === "grok" && !paid) {
-        state.chatModel = "goalavo";
-        state.grokOffer = true;
+      if (model.dataset.model === "deep" && !paid) {
+        state.chatModel = "match";
+        state.deepOffer = true;
       } else {
-        state.chatModel = model.dataset.model === "grok" ? "grok" : "goalavo";
-        state.grokOffer = false;
+        state.chatModel = model.dataset.model === "deep" ? "deep" : "match";
+        state.deepOffer = false;
       }
       renderChat();
       const input = document.querySelector("#chat-question");
@@ -2476,8 +2476,8 @@
       const question = new FormData(event.target).get("question").toString().trim();
       if (!question || state.asking) return;
       const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
-      if (state.chatModel === "grok" && !paid) {
-        state.grokOffer = true;
+      if (state.chatModel === "deep" && !paid) {
+        state.deepOffer = true;
         renderChat();
         const input = document.querySelector("#chat-question");
         if (input) input.value = question;
@@ -2491,7 +2491,7 @@
       try {
         const result = await call("/v1/ai/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength, mode: state.chatModel === "grok" ? "grok" : "goalavo" }),
+          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength, mode: state.chatModel === "deep" ? "deep" : "match" }),
         });
         if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
       } catch (error) {

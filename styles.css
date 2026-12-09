@@ -1039,7 +1039,7 @@ footer a:hover { text-decoration: underline; }
   border-radius: 8px; padding: 8px 14px; font-weight: 700;
 }
 .goalavo .ai-modes button[aria-pressed="true"] { border-color: var(--green, #1f7a4d); color: var(--green, #1f7a4d); }
-.goalavo .grok-offer { display: grid; gap: 8px; margin-bottom: 12px; }
+.goalavo .deep-offer { display: grid; gap: 8px; margin-bottom: 12px; }
 .goalavo .composer label { font-size: 15px; font-weight: 600; }
 .goalavo .composer-row { display: flex; align-items: flex-end; gap: 10px; }
 .goalavo .composer textarea {
