@@ -1279,7 +1279,7 @@
           <div class="chat-costs"><h2>Credit-Kosten</h2>
             ${warn ? `<p class="banner">Noch ${remaining} Credits. <a data-route href="/tarife/">Credits nachkaufen</a></p>` : ""}<dl>
             <div><dt>Spieldaten</dt><dd>1 Credit</dd></div>
-            <div><dt>Suche im Web und auf X</dt><dd>3 Credits</dd></div>
+            <div><dt>Suche im Web und auf X</dt><dd>3 Credits, nicht im Free-Tarif</dd></div>
           </dl></div>
         </aside>
       </div>
