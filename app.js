@@ -286,6 +286,8 @@
         const raw = Array.isArray(body.message) ? body.message.join(" ") : body.message;
         if (raw === "Invalid password.") message = "Das Passwort braucht mindestens 12 Zeichen.";
         else if (raw === "Invalid display name.") message = "Bitte einen Namen eintragen.";
+        else if (raw === "Confirm your email before using credits.") message = "Bestätige zuerst deine E-Mail. Den Code findest du im Postfach.";
+        else if (raw === "Too many requests." || raw === "Authentication rate limit reached.") message = "Zu viele Versuche. Bitte warte kurz.";
         else if (typeof raw === "string" && raw.length < 180 && !raw.includes("<")) message = raw;
       } catch { /* keep the fallback */ }
       if (response.status === 401) message = path.includes("/account/login") ? "E-Mail oder Passwort ist falsch." : "Bitte melde dich an.";
