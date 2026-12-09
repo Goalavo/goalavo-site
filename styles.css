@@ -1033,7 +1033,13 @@ footer a:hover { text-decoration: underline; }
 .goalavo .bubble .speaker { font-size: 14px; font-weight: 700; }
 .goalavo .bubble.user { align-self: flex-end; background: var(--green); color: var(--on-accent); border-color: var(--green); }
 .goalavo .chat-input { padding: clamp(16px, 2.3vw, 24px); border-top: 1px solid var(--line); }
-.goalavo .composer, .goalavo .auth { display: grid; gap: 8px; }
+.goalavo .ai-modes { display: flex; gap: 8px; }
+.goalavo .ai-modes button {
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  border-radius: 8px; padding: 8px 14px; font-weight: 700;
+}
+.goalavo .ai-modes button[aria-pressed="true"] { border-color: var(--green, #1f7a4d); color: var(--green, #1f7a4d); }
+.goalavo .grok-offer { display: grid; gap: 8px; margin-bottom: 12px; }
 .goalavo .composer label { font-size: 15px; font-weight: 600; }
 .goalavo .composer-row { display: flex; align-items: flex-end; gap: 10px; }
 .goalavo .composer textarea {

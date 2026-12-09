@@ -146,6 +146,8 @@
     article: null,
     chat: [],
     chatError: "",
+    chatModel: "goalavo",
+    grokOffer: false,
     session: initialSession,
     overview: null,
     error: "",
@@ -1243,6 +1245,7 @@
       ["Live-Spiele", "Wie steht es in den Live-Spielen?"],
       ["News", "Was ist die letzte Meldung?"],
     ];
+    const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
     const disabled = state.asking ? "disabled" : "";
     view.innerHTML = `<section class="chat-page" aria-labelledby="chat-title">
       <header class="chat-header">
@@ -1262,8 +1265,13 @@
             ${state.asking ? '<p class="chat-pending" role="status">Goalavo AI sucht nach einer Antwort …</p>' : ""}
           </div>
           <div class="chat-input">
+            ${state.grokOffer ? `<div class="plan-card grok-offer"><h2>Jetzt auf Pro upgraden</h2><p>Grok holt dir die Antwort. Das gibt es in Pro und Elite.</p><a class="primary" data-route href="/tarife/">Jetzt auf Pro upgraden</a></div>` : ""}
             ${state.chatError ? `<p class="banner" role="alert">${esc(state.chatError)}</p>` : ""}
             ${signedIn ? `<form class="composer" id="ask">
+              <div class="ai-modes" role="group" aria-label="Assistent">
+                <button type="button" data-model="goalavo" aria-pressed="${state.chatModel !== "grok"}">Goalavo</button>
+                <button type="button" data-model="grok" aria-pressed="${state.chatModel === "grok"}">Grok</button>
+              </div>
               <label for="chat-question">Deine Frage</label>
               <div class="composer-row">
                 <textarea id="chat-question" name="question" rows="2" placeholder="Frag Goalavo AI …" required ${disabled}></textarea>
@@ -2404,6 +2412,22 @@
       return renderArticle();
     }
     const suggest = target.closest("[data-suggest]");
+    const model = target.closest("[data-model]");
+    if (model && document.querySelector("#ask")) {
+      const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
+      const draft = document.querySelector("#chat-question")?.value || "";
+      if (model.dataset.model === "grok" && !paid) {
+        state.chatModel = "goalavo";
+        state.grokOffer = true;
+      } else {
+        state.chatModel = model.dataset.model === "grok" ? "grok" : "goalavo";
+        state.grokOffer = false;
+      }
+      renderChat();
+      const input = document.querySelector("#chat-question");
+      if (input) input.value = draft;
+      return;
+    }
     if (suggest) {
       const input = document.querySelector("#chat-question");
       if (input) input.value = suggest.dataset.suggest;
@@ -2451,6 +2475,14 @@
       event.preventDefault();
       const question = new FormData(event.target).get("question").toString().trim();
       if (!question || state.asking) return;
+      const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
+      if (state.chatModel === "grok" && !paid) {
+        state.grokOffer = true;
+        renderChat();
+        const input = document.querySelector("#chat-question");
+        if (input) input.value = question;
+        return;
+      }
       const session = state.session;
       state.chat.push({ role: "user", content: question });
       state.chatError = "";
@@ -2459,7 +2491,7 @@
       try {
         const result = await call("/v1/ai/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength }),
+          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength, mode: state.chatModel === "grok" ? "grok" : "goalavo" }),
         });
         if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
       } catch (error) {
