@@ -191,6 +191,16 @@
     try { return JSON.parse(localStorage.getItem("goalavo-session") || "null"); }
     catch { return null; }
   }
+  function installId() {
+    const key = "goalavo-install";
+    let value = "";
+    try { value = localStorage.getItem(key) || ""; } catch { value = ""; }
+    if (!/^[A-Za-z0-9]{32}$/.test(value)) {
+      value = (crypto.randomUUID?.() || `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}0000000000000000`).replace(/-/g, "").slice(0, 32);
+      try { localStorage.setItem(key, value); } catch {}
+    }
+    return value;
+  }
   function readSettings() {
     let saved;
     try { saved = JSON.parse(localStorage.getItem(settingsKey) || "null"); }
@@ -2515,7 +2525,7 @@
       }
       const payload = mode === "login"
         ? { email: data.email, password: data.password }
-        : { email: data.email, password: data.password, displayName: String(data.displayName).trim() };
+        : { email: data.email, password: data.password, displayName: String(data.displayName).trim(), device: installId() };
       const revision = viewRevision;
       try {
         const result = await call("/v1/account/" + mode, { method: "POST", body: JSON.stringify(payload) });
