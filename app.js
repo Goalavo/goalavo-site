@@ -2248,6 +2248,7 @@
           <h1>Admin</h1>
           <p class="muted">${esc(profile.email || ADMIN_EMAIL)}${desk?.generatedAt ? " · " + esc(adminWhen(desk.generatedAt)) : ""}</p>
         </div>
+        <button class="text" type="button" id="admin-delete-selected" disabled>${L("Markierte löschen", "Delete selected")}</button>
         <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
       </header>
       ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
@@ -2265,15 +2266,15 @@
           [L("Aktiv in 7 Tagen", "Active in 7 days"), String(accounts.seen7d ?? 0)],
         ]) : ""}
         ${adminTable(
-          [L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen"), ""],
+          [`<input type="checkbox" id="admin-pick-all" aria-label="${L("Alle markieren", "Select all")}">`, L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen")],
           people.map((person) => [
+            person.email === ADMIN_EMAIL || !person.id ? "" : `<input type="checkbox" data-account-pick="${esc(person.id)}" aria-label="${esc(person.email)}">`,
             esc(person.displayName || "–"),
             esc(person.email),
             person.automated ? L("wirkt automatisch", "looks automatic") : L("Person", "Person"),
             esc(person.plan) + (person.verified ? "" : " · " + L("offen", "unconfirmed")),
             esc(person.credits30d || 0),
             esc(adminWhen(person.lastSeen)),
-            person.email === ADMIN_EMAIL || !person.id ? "" : `<button type="button" class="text" data-delete-account="${esc(person.id)}" data-delete-email="${esc(person.email)}">${L("Löschen", "Delete")}</button>`,
           ]),
           L("Keine Konten.", "No accounts."),
         )}
@@ -2734,18 +2735,21 @@
     if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
     if (target.id === "to-account") return navigate("profil");
     if (target.id === "admin-refresh") return showAdmin();
-    const removeAccount = target.closest("[data-delete-account]");
-    if (removeAccount) {
-      const id = removeAccount.getAttribute("data-delete-account") || "";
-      const address = removeAccount.getAttribute("data-delete-email") || "";
-      if (!/^[0-9a-f-]{36}$/i.test(id)) return;
-      const sure = window.confirm(L(`Das Konto ${address} wird gelöscht.`, `The account ${address} will be deleted.`));
+    if (target.id === "admin-delete-selected") {
+      const ids = [...view.querySelectorAll("[data-account-pick]:checked")]
+        .map((box) => box.getAttribute("data-account-pick") || "")
+        .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+      if (!ids.length) return;
+      const sure = window.confirm(L(
+        ids.length === 1 ? "Das markierte Konto wird gelöscht." : `${ids.length} markierte Konten werden gelöscht.`,
+        ids.length === 1 ? "The selected account will be deleted." : `${ids.length} selected accounts will be deleted.`,
+      ));
       if (!sure) return;
-      removeAccount.disabled = true;
-      call("/v1/account/admin/" + id, { method: "DELETE" }, state.session?.token)
+      target.disabled = true;
+      call("/v1/account/admin/remove", { method: "POST", body: JSON.stringify({ ids }) }, state.session?.token)
         .then(() => showAdmin())
         .catch((error) => {
-          removeAccount.disabled = false;
+          target.disabled = false;
           window.alert(error.message);
         });
       return;
@@ -2760,6 +2764,18 @@
     }
   }, { signal });
   document.addEventListener("change", (event) => {
+    if (event.target.matches?.("[data-account-pick], #admin-pick-all")) {
+      if (event.target.id === "admin-pick-all") {
+        view.querySelectorAll("[data-account-pick]").forEach((box) => { box.checked = event.target.checked; });
+      }
+      const boxes = [...view.querySelectorAll("[data-account-pick]")];
+      const count = boxes.filter((box) => box.checked).length;
+      const button = document.querySelector("#admin-delete-selected");
+      if (button) button.disabled = count === 0;
+      const all = document.querySelector("#admin-pick-all");
+      if (all && event.target.id !== "admin-pick-all") all.checked = boxes.length > 0 && count === boxes.length;
+      return;
+    }
     if (event.target.id === "schedule-phase" && scheduleView?.slot.contains(event.target)) {
       return navigate(scheduleView.tab, { ...scheduleView.base, phase: event.target.value });
     }
