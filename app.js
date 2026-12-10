@@ -395,9 +395,15 @@
     document.querySelector("#settings")?.setAttribute("title", L("Einstellungen", "Settings"));
     tabBar?.setAttribute("aria-label", L("Bereiche", "Sections"));
     const headerLanguage = document.querySelector("#header-language");
-    if (headerLanguage) {
-      headerLanguage.value = uiLang;
+    const headerMenu = document.querySelector("#header-language-menu");
+    if (headerLanguage && headerMenu) {
+      const current = headerMenu.querySelector(`[data-ui-lang="${uiLang}"]`);
+      headerLanguage.querySelector(".lang-flag").textContent = current?.querySelector("span")?.textContent || "🇬🇧";
+      headerLanguage.querySelector(".lang-name").textContent = current?.textContent.replace(current.querySelector("span")?.textContent || "", "").trim() || "English";
       headerLanguage.setAttribute("aria-label", L("Sprache", "Language"));
+      headerMenu.querySelectorAll("[data-ui-lang]").forEach((option) => {
+        option.setAttribute("aria-selected", option.getAttribute("data-ui-lang") === uiLang ? "true" : "false");
+      });
     }
     const legal = uiLang === "en"
       ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
@@ -2191,8 +2197,8 @@
         <section>
           <h2>${L("Sprache", "Language")}</h2>
           <label class="setting-row">${L("Sprache der Seite", "Site language")}<select id="ui-language">
-            <option value="de" ${uiLang === "de" ? "selected" : ""}>Deutsch</option>
             <option value="en" ${uiLang === "en" ? "selected" : ""}>English</option>
+            <option value="de" ${uiLang === "de" ? "selected" : ""}>Deutsch</option>
           </select></label>
         </section>
         <section>
@@ -2402,6 +2408,26 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
+    if (target.closest("#header-language")) {
+      const menu = document.querySelector("#header-language-menu");
+      const open = menu?.hasAttribute("hidden");
+      menu?.toggleAttribute("hidden", !open);
+      target.closest("#header-language").setAttribute("aria-expanded", open ? "true" : "false");
+      return;
+    }
+    if (!target.closest("#header-language-menu")) {
+      document.querySelector("#header-language-menu")?.setAttribute("hidden", "");
+      document.querySelector("#header-language")?.setAttribute("aria-expanded", "false");
+    }
+    const langButton = target.closest("[data-ui-lang]");
+    if (langButton) {
+      const next = langButton.getAttribute("data-ui-lang") === "de" ? "de" : "en";
+      if (next !== uiLang) {
+        try { localStorage.setItem("goalavo-ui", next); } catch {}
+        location.reload();
+      }
+      return;
+    }
     if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
     const link = target.closest("a[data-route]");
     if (link && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
@@ -2513,7 +2539,7 @@
       return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
     }
     const setting = event.target.dataset?.setting;
-    if (event.target.id === "ui-language" || event.target.id === "header-language") {
+    if (event.target.id === "ui-language") {
       const next = (event.target.dataset?.uiLang || event.target.value) === "en" ? "en" : "de";
       if (next === uiLang) return;
       try { localStorage.setItem("goalavo-ui", next); } catch {}
