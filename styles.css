@@ -1137,3 +1137,38 @@ footer a:hover { text-decoration: underline; }
   .goalavo .composer textarea { flex-basis: auto; }
   .goalavo .composer .primary { align-self: flex-end; }
 }
+.cookie-consent {
+  position: fixed;
+  z-index: 40;
+  inset: auto 16px 16px;
+  display: flex;
+  justify-content: center;
+}
+.cookie-consent-card {
+  width: min(560px, 100%);
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 16px 40px rgb(28 25 21 / 16%);
+}
+.cookie-consent-card h2 { margin: 0 0 8px; font-size: 1.15rem; }
+.cookie-consent-card p { margin: 0 0 8px; color: var(--ink); }
+.cookie-consent-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cookie-consent-actions button, footer [data-cookie-settings] {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.cookie-consent-actions [data-choice="all"] {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-accent);
+}
+footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: var(--green); font-weight: 500; }
+
