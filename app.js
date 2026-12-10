@@ -589,12 +589,9 @@
     }
     const config = await loadAdConfig();
     if (!current() || !adsAllowed()) return;
-    const client = adsenseClient(config);
-    if (client) loadAdsense(client);
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
-      const slotId = client && adsenseSlot(config, placement);
-      const ad = slotId ? `<div class="side-ad">${adsenseHtml(client, slotId)}</div>` : sideAdHtml(config?.[placement]);
+      const ad = sideAdHtml(config?.[placement]);
       slot.hidden = !ad;
       if (!ad) {
         delete slot.dataset.adMarkup;
@@ -605,37 +602,14 @@
       slot.dataset.adMarkup = ad;
       slot.innerHTML = ad;
       rememberAd(placement, "view");
-      if (slotId) pushAdsense(slot);
     }
   }
   async function renderBoardAd() {
     const slot = view.querySelector("#board-ad");
     if (!slot) return;
-    if (!adsAllowed()) {
-      slot.hidden = true;
-      slot.replaceChildren();
-      return;
-    }
-    const config = await loadAdConfig();
-    if (!current() || !slot.isConnected || !adsAllowed()) return;
-    const client = adsenseClient(config);
-    const slotId = client && adsenseSlot(config, "board");
-    if (slotId) {
-      if (slot.dataset.adSlot === slotId) return;
-      loadAdsense(client);
-      slot.hidden = false;
-      slot.dataset.adSlot = slotId;
-      slot.setAttribute("aria-label", "Anzeige");
-      slot.innerHTML = adsenseHtml(client, slotId);
-      rememberAd("board", "view");
-      pushAdsense(slot);
-      return;
-    }
-    if (!slotId) {
-      slot.hidden = true;
-      delete slot.dataset.adSlot;
-      slot.replaceChildren();
-    }
+    slot.hidden = true;
+    delete slot.dataset.adSlot;
+    slot.replaceChildren();
   }
   function renderBoard() {
     const hostBoard = document.querySelector("#board");
@@ -1170,21 +1144,21 @@
     void insertNewsAd();
   }
   async function insertNewsAd() {
-    if (!adsAllowed() || state.tab !== "news") return;
-    const feed = view.querySelector(".feed");
-    if (!feed || feed.querySelector(".feed-ad") || feed.children.length < 4) return;
+    return;
+  }
+  async function placeArticleAd(length) {
+    const slot = view.querySelector("#article-ad");
+    if (!slot || !adsAllowed() || length < 800) return;
     const config = await loadAdConfig();
-    if (!current() || !feed.isConnected || !adsAllowed()) return;
+    if (!current() || !slot.isConnected || !adsAllowed()) return;
     const client = adsenseClient(config);
-    const slotId = client && adsenseSlot(config, "feed");
+    const slotId = client && (adsenseSlot(config, "article") || adsenseSlot(config, "feed"));
     if (!slotId) return;
     loadAdsense(client);
-    const card = document.createElement("article");
-    card.className = "story feed-ad";
-    card.innerHTML = adsenseHtml(client, slotId);
-    feed.children[Math.min(5, feed.children.length - 1)].after(card);
+    slot.hidden = false;
+    slot.innerHTML = adsenseHtml(client, slotId);
     rememberAd("feed", "view");
-    pushAdsense(card);
+    pushAdsense(slot);
   }
   async function showNews() {
     const revision = ++viewRevision;
@@ -1289,10 +1263,12 @@
         </header>
         <div id="article-photo">${image ? articlePhoto(image, article.imageCredit) : ""}</div>
         <div class="article-body">${paragraphs.map((paragraph) => `<p>${esc(paragraph)}</p>`).join("")}</div>
+        <div id="article-ad" hidden></div>
         ${sourceCards(sources)}
       </article>
     </div>`;
     if (settings.autoX) view.querySelectorAll("[data-x-preview]").forEach(loadXPreview);
+    void placeArticleAd(paragraphs.join(" ").length);
     if (image || !settings.images) return;
     const source = sources.find((entry) => entry.id && !postImages.has(entry.id));
     if (!source) return;
