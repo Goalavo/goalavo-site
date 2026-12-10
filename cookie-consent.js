@@ -24,8 +24,16 @@
       analytics_storage: "denied"
     });
   }
+  function uiLang() {
+    try {
+      var saved = localStorage.getItem("goalavo-ui");
+      if (saved === "de" || saved === "en") return saved;
+    } catch (error) {}
+    return (navigator.language || "en").toLowerCase().indexOf("de") === 0 ? "de" : "en";
+  }
   function show() {
     if (document.getElementById("cookie-consent")) return;
+    var english = uiLang() === "en";
     var box = document.createElement("div");
     box.id = "cookie-consent";
     box.className = "cookie-consent";
@@ -34,11 +42,13 @@
     box.setAttribute("aria-labelledby", "cookie-consent-title");
     box.innerHTML = '<div class="cookie-consent-card">' +
       '<h2 id="cookie-consent-title">Cookies</h2>' +
-      '<p>Die Anmeldung bleibt auf diesem Gerät gespeichert. Werbung von Google setzt Cookies nur, wenn du zustimmst. Ohne Zustimmung bleibt die Seite nutzbar.</p>' +
-      '<p><a href="/datenschutz/">Datenschutz</a></p>' +
+      '<p>' + (english
+        ? 'Sign-in stays on this device. Google advertising sets cookies only if you agree. Without agreement the site still works.'
+        : 'Die Anmeldung bleibt auf diesem Gerät gespeichert. Werbung von Google setzt Cookies nur, wenn du zustimmst. Ohne Zustimmung bleibt die Seite nutzbar.') + '</p>' +
+      '<p><a href="' + (english ? '/en/datenschutz/' : '/datenschutz/') + '">' + (english ? 'Privacy' : 'Datenschutz') + '</a></p>' +
       '<div class="cookie-consent-actions">' +
-      '<button type="button" data-choice="necessary">Ablehnen</button>' +
-      '<button type="button" data-choice="all">Zustimmen</button>' +
+      '<button type="button" data-choice="necessary">' + (english ? 'Reject' : 'Ablehnen') + '</button>' +
+      '<button type="button" data-choice="all">' + (english ? 'Agree' : 'Zustimmen') + '</button>' +
       '</div></div>';
     box.addEventListener("click", function (event) {
       var choice = event.target && event.target.getAttribute("data-choice");

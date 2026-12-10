@@ -8,6 +8,16 @@
   let navigationMarkup = "";
   const token = {};
   window.__goalavoToken = token;
+  const uiLang = (() => {
+    try {
+      const saved = localStorage.getItem("goalavo-ui");
+      if (saved === "de" || saved === "en") return saved;
+    } catch {}
+    return (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+  })();
+  document.documentElement.lang = uiLang;
+  const L = (de, en) => (uiLang === "en" ? en : de);
+  const uiLocale = uiLang === "en" ? "en-GB" : "de-DE";
   const current = () => window.__goalavoToken === token;
   const activeView = (revision) => current() && revision === viewRevision;
   window.__goalavoBoot = () => {
@@ -27,19 +37,19 @@
     ? "https://goalavo-api.onrender.com"
     : "";
 
-  const tabs = [["home", "Home"], ["spiele", "Spiele"], ["live", "Live"], ["news", "News"], ["ai", "KI"]];
+  const tabs = [["home", "Home"], ["spiele", L("Spiele", "Matches")], ["live", "Live"], ["news", "News"], ["ai", L("KI", "AI")]];
   const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
   const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
-  const newsCategories = [["personal", "Für dich"], ["top", "Top News"], ["club", "Mein Verein"], ["transfers", "Transfers"]];
+  const newsCategories = [["personal", L("Für dich", "For you")], ["top", "Top News"], ["club", L("Mein Verein", "My club")], ["transfers", "Transfers"]];
   const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
   const settingChoices = {
-    start: tabs, theme: [["light", "Hell"], ["dark", "Dunkel"], ["system", "System"]],
-    readingSize: [["1", "Standard"], ["1.15", "Groß"], ["1.3", "Sehr groß"]],
-    kickoffClock: [["24h", "24 Stunden"], ["12h", "12 Stunden"]],
+    start: tabs, theme: [[ "light", L("Hell", "Light") ], [ "dark", L("Dunkel", "Dark") ], [ "system", "System" ]],
+    readingSize: [["1", "Standard"], ["1.15", L("Groß", "Large")], ["1.3", L("Sehr groß", "Extra large")]],
+    kickoffClock: [["24h", L("24 Stunden", "24-hour")], ["12h", L("12 Stunden", "12-hour")]],
     newsTab: [["auto", "Automatisch"], ...newsCategories], language: newsLanguages,
-    answerLength: [["standard", "Standard"], ["short", "Kurz"], ["detailed", "Ausführlich"]],
-    creditWarning: [["0", "Aus"], ["5", "5 Credits oder weniger"], ["10", "10 Credits oder weniger"]],
-    statisticMode: [["total", "Gesamt"], ["per-game", "Pro Spiel"], ["per-90", "Pro 90 Minuten"]],
+    answerLength: [["standard", "Standard"], ["short", L("Kurz", "Short")], ["detailed", L("Ausführlich", "Detailed")]],
+    creditWarning: [["0", L("Aus", "Off")], ["5", L("5 Credits oder weniger", "5 credits or fewer")], ["10", L("10 Credits oder weniger", "10 credits or fewer")]],
+    statisticMode: [["total", L("Gesamt", "Total")], ["per-game", L("Pro Spiel", "Per game")], ["per-90", L("Pro 90 Minuten", "Per 90 minutes")]],
     statisticPrecision: [["0", "0"], ["1", "1"], ["2", "2"]],
   };
   const settingDefaults = {
@@ -237,10 +247,11 @@
   }
   function countryLabel(value) {
     if (!value) return "";
+    if (uiLang === "en") return String(value).replaceAll("-", " ");
     return countryNames[value] || String(value).replaceAll("-", " ");
   }
   function leagueName(match) {
-    return match.competitionInfo?.name || "Weitere Spiele";
+    return match.competitionInfo?.name || L("Weitere Spiele", "Other matches");
   }
   function leagueFlag(info) {
     const code = info?.countryCode;
@@ -358,20 +369,47 @@
   function kickoff(match) {
     const time = new Date(match.kickoff);
     if (Number.isNaN(time.getTime())) return "";
-    return time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", hour12: settings.kickoffClock === "12h" });
+    return time.toLocaleTimeString(uiLocale, { hour: "2-digit", minute: "2-digit", hour12: settings.kickoffClock === "12h" });
   }
   function statusLabel(match) {
     if (match.status === "HT") return "HZ";
     if (liveStates.has(match.status)) return match.elapsed ? match.elapsed + "′" : "Live";
-    if (match.status === "FT") return "Ende";
-    if (match.status === "AET") return "n. V.";
-    if (match.status === "PEN") return "n. E.";
-    if (match.status === "PST") return "verlegt";
-    if (match.status === "CANC" || match.status === "ABD" || match.status === "AWD") return "abgesagt";
+    if (match.status === "FT") return L("Ende", "FT");
+    if (match.status === "AET") return L("n. V.", "AET");
+    if (match.status === "PEN") return L("n. E.", "Pens");
+    if (match.status === "PST") return L("verlegt", "postponed");
+    if (match.status === "CANC" || match.status === "ABD" || match.status === "AWD") return L("abgesagt", "cancelled");
     if (match.status === "NS" || match.status === "TBD") return kickoff(match);
     return match.status || kickoff(match);
   }
+  function applyShellLanguage() {
+    const search = document.querySelector("#global-search input");
+    if (search) {
+      search.placeholder = L("Verein, Spieler oder Liga", "Club, player or league");
+      search.setAttribute("aria-label", L("Verein, Spieler oder Liga suchen", "Search for a club, player or league"));
+    }
+    document.querySelector("#global-search button")?.setAttribute("aria-label", L("Suchen", "Search"));
+    document.querySelector("#account")?.setAttribute("aria-label", L("Mein Profil", "My profile"));
+    document.querySelector("#account")?.setAttribute("title", L("Mein Profil", "My profile"));
+    document.querySelector("#settings")?.setAttribute("aria-label", L("Einstellungen", "Settings"));
+    document.querySelector("#settings")?.setAttribute("title", L("Einstellungen", "Settings"));
+    tabBar?.setAttribute("aria-label", L("Bereiche", "Sections"));
+    const legal = uiLang === "en"
+      ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
+      : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
+    const footer = document.querySelector("footer p");
+    if (footer) {
+      const links = footer.querySelectorAll("a");
+      legal.forEach(([href, label], index) => {
+        const link = links[index];
+        if (!link) return;
+        link.href = href;
+        link.textContent = label;
+      });
+    }
+  }
   function drawChrome() {
+    applyShellLanguage();
     const liveCount = state.tab === "live" ? state.matches.filter((match) => liveStates.has(match.status)).length : 0;
     const activeTab = state.tab === "spiel" ? "spiele" : state.tab;
     const markup = tabs.map(([id, label]) => {
@@ -392,7 +430,7 @@
     if (creditLink) {
       creditLink.hidden = !state.session;
       const count = state.overview?.credits?.remaining;
-      creditLink.textContent = state.session && Number.isFinite(count) ? `${count.toLocaleString("de-DE")} Credits` : "Credits";
+      creditLink.textContent = state.session && Number.isFinite(count) ? `${count.toLocaleString(uiLocale)} ${L("Credits", "credits")}` : "Credits";
       if (state.tab === "tarife") creditLink.setAttribute("aria-current", "page");
       else creditLink.removeAttribute("aria-current");
     }
@@ -584,7 +622,7 @@
     const liveCount = document.querySelector("#live-count");
     if (liveCount) {
       const count = state.matches.filter((match) => liveStates.has(match.status)).length;
-      const label = count === 1 ? "1 Spiel läuft gerade." : `${count} Spiele laufen gerade.`;
+      const label = count === 1 ? L("1 Spiel läuft gerade.", "1 match is live.") : L(`${count} Spiele laufen gerade.`, `${count} matches are live.`);
       if (liveCount.textContent !== label) liveCount.textContent = label;
     }
     const groups = groupsOf(visibleMatches());
@@ -602,7 +640,7 @@
         </div>
         ${open ? group.games.map(match => fixture(match)).join("") : ""}
       </section>`;
-    }).join("") : `<p class="empty">${state.tab === "live" ? "Gerade läuft kein Spiel." : "Für diesen Tag liegen keine Spiele vor."}</p>`;
+    }).join("") : `<p class="empty">${state.tab === "live" ? L("Gerade läuft kein Spiel.", "No match is live.") : L("Für diesen Tag liegen keine Spiele vor.", "No matches on this day.")}</p>`;
   }
   function listShell() {
     const today = dayKey(new Date());
@@ -612,17 +650,17 @@
       ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-matches>Erneut laden</button></p>` : ""}
       <div class="toolbar">
         ${state.tab === "spiele" ? `<div class="days">
-          <button class="icon-button" type="button" data-shift="-1" aria-label="Vorheriger Tag">‹</button>
+          <button class="icon-button" type="button" data-shift="-1" aria-label="${L("Vorheriger Tag", "Previous day")}">‹</button>
           <div class="strip">${days.map((date) => {
             const key = dayKey(date);
             const weekday = key === today ? "Heute" : date.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
             return `<button type="button" data-day="${key}" ${key === selected ? 'aria-current="page"' : ""}><small>${esc(weekday)}</small><strong>${esc(date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }))}</strong></button>`;
           }).join("")}</div>
-          <button class="icon-button" type="button" data-shift="1" aria-label="Nächster Tag">›</button>
+          <button class="icon-button" type="button" data-shift="1" aria-label="${L("Nächster Tag", "Next day")}">›</button>
         </div>
         <div class="scope">
-          <button type="button" data-scope="top" ${state.scope === "top" ? 'aria-current="page"' : ""}>Topspiele</button>
-          <button type="button" data-scope="all" ${state.scope === "all" ? 'aria-current="page"' : ""}>Alle Ligen</button>
+          <button type="button" data-scope="top" ${state.scope === "top" ? 'aria-current="page"' : ""}>${L("Topspiele", "Top matches")}</button>
+          <button type="button" data-scope="all" ${state.scope === "all" ? 'aria-current="page"' : ""}>${L("Alle Ligen", "All leagues")}</button>
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
       </div>
       <div id="board"></div>
@@ -651,7 +689,7 @@
     state.match = null;
     state.article = null;
     state.error = "";
-    view.innerHTML = '<p class="empty" role="status">Spiele werden geladen.</p>';
+    view.innerHTML = `<p class="empty" role="status">${L("Spiele werden geladen.", "Loading matches.")}</p>`;
     try {
       const matches = await loadBoard(state.tab, state.date);
       if (!activeView(revision)) return;
@@ -667,16 +705,16 @@
 
   async function showHome() {
     const revision = ++viewRevision;
-    view.innerHTML = '<section class="page-section"><h1>Meine Mannschaften</h1><p role="status">Favoriten werden geladen.</p></section>';
+    view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1><p role="status">${L("Favoriten werden geladen.", "Loading favorites.")}</p></section>`;
     if (!state.session?.token) {
-      view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1><p>Melde dich an, um deine Mannschaften und ihre Spiele zu sehen.</p><a class="primary" data-route href="/profil/">Anmelden</a></section>`;
+      view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1><p>${L("Melde dich an, um deine Mannschaften und ihre Spiele zu sehen.", "Sign in to see your teams and their matches.")}</p><a class="primary" data-route href="/profil/">${L("Anmelden", "Sign in")}</a></section>`;
       return;
     }
     await loadAccount();
     if (!activeView(revision)) return;
     const favorites = favoriteTeams();
     if (!favorites.length) {
-      view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1><p>Markiere über die Suche einen Verein als Favoriten.</p><a class="primary" data-route href="/suche/">Vereine suchen</a></section>`;
+      view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1><p>${L("Markiere über die Suche einen Verein als Favoriten.", "Mark a club as a favorite from search.")}</p><a class="primary" data-route href="/suche/">${L("Vereine suchen", "Search clubs")}</a></section>`;
       return;
     }
     const matchError = { message: "" };
@@ -696,13 +734,13 @@
     const ids = new Set(favorites);
     const matches = games.filter(game => ids.has(providerId(game.homeId)) || ids.has(providerId(game.awayId)));
     state.matches = games;
-    view.innerHTML = `<section class="page-section"><h1>Meine Mannschaften</h1>
+    view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1>
       <div class="favorite-list">${clubs.map(id => clubLink(id, state.clubNames.get(id) || "Verein " + id, "favorite-link")).join("")}</div>
-      ${clubs.length < favorites.length ? '<button class="text" type="button" data-more-favorites>Weitere Mannschaften anzeigen</button>' : ""}
-      <h2>Spiele heute</h2>
+      ${clubs.length < favorites.length ? `<button class="text" type="button" data-more-favorites>${L("Weitere Mannschaften anzeigen", "Show more teams")}</button>` : ""}
+      <h2>${L("Spiele heute", "Matches today")}</h2>
       ${matchError.message ? `<p class="banner" role="alert">${esc(matchError.message)}</p>` : matches.length ?
         `<div class="home-fixtures">${matches.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff))).map(match => fixture(match)).join("")}</div>` :
-        '<p>Heute spielen deine gespeicherten Mannschaften nicht.</p>'}
+        `<p>${L("Heute spielen deine gespeicherten Mannschaften nicht.", "None of your saved teams play today.")}</p>`}
     </section>`;
   }
 
@@ -1250,17 +1288,15 @@
     const signedIn = Boolean(state.session);
     const remaining = state.overview?.credits?.remaining;
     const warn = Number(settings.creditWarning) > 0 && Number.isFinite(remaining) && remaining <= Number(settings.creditWarning);
-    const suggestions = [
-      ["Tabelle", "Wer führt die Bundesliga an?"],
-      ["Live-Spiele", "Wie steht es in den Live-Spielen?"],
-      ["News", "Was ist die letzte Meldung?"],
-    ];
+    const suggestions = uiLang === "en"
+      ? [["Table", "Who is top of the Bundesliga?"], ["Live matches", "What is the score in the live matches?"], ["News", "What is the latest report?"]]
+      : [["Tabelle", "Wer führt die Bundesliga an?"], ["Live-Spiele", "Wie steht es in den Live-Spielen?"], ["News", "Was ist die letzte Meldung?"]];
     const paid = state.session?.profile?.plan === "pro" || state.session?.profile?.plan === "elite" || state.session?.profile?.webSearch === true;
     const disabled = state.asking ? "disabled" : "";
     view.innerHTML = `<section class="chat-page" aria-labelledby="chat-title">
       <header class="chat-header">
         <img src="/favicon.svg" alt="" width="56" height="56">
-        <div><h1 id="chat-title">Goalavo AI</h1><p>Frag nach Spielen, Spielern und Vereinen.</p></div>
+        <div><h1 id="chat-title">Goalavo AI</h1><p>${L("Frag nach Spielen, Spielern und Vereinen.", "Ask about matches, players and clubs.")}</p></div>
       </header>
       <div class="chat-layout">
         <div class="chat-main">
@@ -1270,34 +1306,34 @@
               return `<div class="bubble ${isUser ? "user" : ""}">
                 <span class="speaker">${isUser ? "Du" : "Goalavo AI"}</span><p>${esc(message.content)}</p>
               </div>`;
-            }).join("") : `<div class="chat-empty"><h2>Was möchtest du wissen?</h2>
-              <p>${signedIn ? "Schreib eine Frage oder wähle einen Vorschlag." : "Melde dich an, um eine Frage zu stellen."}</p></div>`}
-            ${state.asking ? '<p class="chat-pending" role="status">Goalavo AI sucht nach einer Antwort …</p>' : ""}
+            }).join("") : `<div class="chat-empty"><h2>${L("Was möchtest du wissen?", "What do you want to know?")}</h2>
+              <p>${signedIn ? L("Schreib eine Frage oder wähle einen Vorschlag.", "Type a question or pick a suggestion.") : L("Melde dich an, um eine Frage zu stellen.", "Sign in to ask a question.")}</p></div>`}
+            ${state.asking ? `<p class="chat-pending" role="status">${L("Goalavo AI sucht nach einer Antwort …", "Goalavo AI is looking for an answer …")}</p>` : ""}
           </div>
           <div class="chat-input">
-            ${state.deepOffer ? `<div class="plan-card deep-offer"><h2>Jetzt auf Pro upgraden</h2><p>Deep holt dir die Antwort. Das gibt es in Pro und Elite.</p><a class="primary" data-route href="/tarife/">Jetzt auf Pro upgraden</a></div>` : ""}
+            ${state.deepOffer ? `<div class="plan-card deep-offer"><h2>${L("Jetzt auf Pro upgraden", "Upgrade to Pro")}</h2><p>${L("Deep holt dir die Antwort. Das gibt es in Pro und Elite.", "Deep finds the answer. It is included in Pro and Elite.")}</p><a class="primary" data-route href="/tarife/">${L("Jetzt auf Pro upgraden", "Upgrade to Pro")}</a></div>` : ""}
             ${state.chatError ? `<p class="banner" role="alert">${esc(state.chatError)}</p>` : ""}
             ${signedIn ? `<form class="composer" id="ask">
               <div class="ai-modes" role="group" aria-label="Assistent">
                 <button type="button" data-model="match" aria-pressed="${state.chatModel !== "deep"}">Match</button>
                 <button type="button" data-model="deep" aria-pressed="${state.chatModel === "deep"}">Deep</button>
               </div>
-              <label for="chat-question">Deine Frage</label>
+              <label for="chat-question">${L("Deine Frage", "Your question")}</label>
               <div class="composer-row">
-                <textarea id="chat-question" name="question" rows="2" placeholder="Frag Goalavo AI …" required ${disabled}></textarea>
-                <button class="primary" type="submit" ${disabled}>${state.asking ? "Sucht …" : "Fragen"}</button>
+                <textarea id="chat-question" name="question" rows="2" placeholder="${L("Frag Goalavo AI …", "Ask Goalavo AI …")}" required ${disabled}></textarea>
+                <button class="primary" type="submit" ${disabled}>${state.asking ? L("Sucht …", "Searching …") : L("Fragen", "Ask")}</button>
               </div>
-            </form>` : '<button class="primary" type="button" id="to-account">Anmelden und fragen</button>'}
+            </form>` : `<button class="primary" type="button" id="to-account">${L("Anmelden und fragen", "Sign in and ask")}</button>`}
           </div>
         </div>
         <aside class="chat-side" aria-label="Fragen und Credit-Kosten">
-          ${signedIn ? `<h2>Fragevorschläge</h2><div class="suggestions">
+          ${signedIn ? `<h2>${L("Fragevorschläge", "Suggestions")}</h2><div class="suggestions">
             ${suggestions.map(([label, question]) => `<button type="button" data-suggest="${esc(question)}" ${disabled}><strong>${label}</strong><span>${esc(question)}</span></button>`).join("")}
           </div>` : ""}
-          <div class="chat-costs"><h2>Credit-Kosten</h2>
-            ${warn ? `<p class="banner">Noch ${remaining} Credits. <a data-route href="/tarife/">Credits nachkaufen</a></p>` : ""}<dl>
-            <div><dt>Spieldaten</dt><dd>1 Credit</dd></div>
-            <div><dt>Deep Search</dt><dd>in Pro und Elite</dd></div>
+          <div class="chat-costs"><h2>${L("Credit-Kosten", "Credit cost")}</h2>
+            ${warn ? `<p class="banner">${L("Noch", "")} ${remaining} ${L("Credits.", "credits left.")} <a data-route href="/tarife/">${L("Credits nachkaufen", "Buy credits")}</a></p>` : ""}<dl>
+            <div><dt>${L("Spieldaten", "Match data")}</dt><dd>1 Credit</dd></div>
+            <div><dt>Deep Search</dt><dd>${L("in Pro und Elite", "in Pro and Elite")}</dd></div>
           </dl></div>
         </aside>
       </div>
@@ -2108,28 +2144,28 @@
     state.article = null;
     drawChrome();
     if (state.session) {
-      view.innerHTML = '<p class="empty" role="status">Konto wird geladen.</p>';
+      view.innerHTML = `<p class="empty" role="status">${L("Konto wird geladen.", "Loading account.")}</p>`;
       await loadAccount();
       if (!activeView(revision)) return;
     }
     const profile = state.session?.profile;
     const credits = state.overview?.credits;
     view.innerHTML = profile ? `<article class="article">
-        <h1>Mein Profil</h1>
-        <p><strong>${esc(profile.displayName || "Konto")}</strong></p>
+        <h1>${L("Mein Profil", "My profile")}</h1>
+        <p><strong>${esc(profile.displayName || L("Konto", "Account"))}</strong></p>
         <p>${esc(profile.email || "")}</p>
-        <p>Tarif ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} von ${esc(credits.monthly)} Credits übrig` : ""}</p>
-        <p><a class="source-link" data-route href="/tarife/">Tarife und Credits</a></p>
-        <button class="primary" type="button" id="logout">Abmelden</button>
-      </article>` : `<article class="article"><h1>Konto</h1>
-        <p class="muted">Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.</p>
+        <p>${L("Tarif", "Plan")} ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} ${L("von", "of")} ${esc(credits.monthly)} ${L("Credits übrig", "credits left")}` : ""}</p>
+        <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
+        <button class="primary" type="button" id="logout">${L("Abmelden", "Sign out")}</button>
+      </article>` : `<article class="article"><h1>${L("Konto", "Account")}</h1>
+        <p class="muted">${L("Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.", "One account works in the app and here. The password needs at least 12 characters.")}</p>
         ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
         <form class="auth" id="auth">
-          <input name="email" type="email" placeholder="E-Mail" autocomplete="username" required>
-          <input name="password" type="password" placeholder="Passwort, mindestens 12 Zeichen" autocomplete="current-password" required minlength="12">
-          <input name="displayName" placeholder="Name, nur für die Registrierung" autocomplete="nickname" maxlength="60">
-          <button class="primary" name="mode" value="login">Anmelden</button>
-          <button class="text" name="mode" value="register">Registrieren</button>
+          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
+          <input name="password" type="password" placeholder="${L("Passwort, mindestens 12 Zeichen", "Password, at least 12 characters")}" autocomplete="current-password" required minlength="12">
+          <input name="displayName" placeholder="${L("Name, nur für die Registrierung", "Name, only for registration")}" autocomplete="nickname" maxlength="60">
+          <button class="primary" name="mode" value="login">${L("Anmelden", "Sign in")}</button>
+          <button class="text" name="mode" value="register">${L("Registrieren", "Create account")}</button>
         </form></article>`;
   }
 
@@ -2145,55 +2181,62 @@
     viewRevision++;
     state.article = null;
     view.innerHTML = `<section class="settings-page" aria-labelledby="settings-title">
-      <h1 id="settings-title">Einstellungen</h1>
+      <h1 id="settings-title">${L("Einstellungen", "Settings")}</h1>
       <div class="settings-grid">
         <section>
-          <h2>Erscheinungsbild</h2>
-          ${settingSelect("theme", "Farbschema")}
-          ${settingSelect("readingSize", "Schriftgröße für Artikel und KI-Chat")}
-          ${settingToggle("reduceMotion", "Weniger Bewegung")}
+          <h2>${L("Sprache", "Language")}</h2>
+          <label class="setting-row">${L("Sprache der Seite", "Site language")}<select id="ui-language">
+            <option value="de" ${uiLang === "de" ? "selected" : ""}>Deutsch</option>
+            <option value="en" ${uiLang === "en" ? "selected" : ""}>English</option>
+          </select></label>
         </section>
         <section>
-          <h2>Spiele & Wettbewerbe</h2>
-          ${settingSelect("start", "Startbereich")}
-          ${settingSelect("kickoffClock", "Zeitformat")}
-          ${settingToggle("compactMatches", "Kompaktansicht")}
-          ${settingToggle("hideScores", "Spielstände in der Übersicht ausblenden")}
-          ${settingToggle("hideTeamLogos", "Vereinslogos in Spiellisten ausblenden")}
-          ${settingToggle("hideLeagueFlags", "Länderflaggen ausblenden")}
+          <h2>${L("Erscheinungsbild", "Appearance")}</h2>
+          ${settingSelect("theme", L("Farbschema", "Theme"))}
+          ${settingSelect("readingSize", L("Schriftgröße für Artikel und KI-Chat", "Text size for articles and AI chat"))}
+          ${settingToggle("reduceMotion", L("Weniger Bewegung", "Reduce motion"))}
         </section>
         <section>
-          <h2>Home & Favoriten</h2>
-          <a class="source-link" data-route href="/home/">Meine Mannschaften</a>
-          <a class="source-link" data-route href="/suche/">Vereine und Wettbewerbe suchen</a>
+          <h2>${L("Spiele & Wettbewerbe", "Matches and competitions")}</h2>
+          ${settingSelect("start", L("Startbereich", "Start screen"))}
+          ${settingSelect("kickoffClock", L("Zeitformat", "Time format"))}
+          ${settingToggle("compactMatches", L("Kompaktansicht", "Compact view"))}
+          ${settingToggle("hideScores", L("Spielstände in der Übersicht ausblenden", "Hide scores in the list"))}
+          ${settingToggle("hideTeamLogos", L("Vereinslogos in Spiellisten ausblenden", "Hide club logos in match lists"))}
+          ${settingToggle("hideLeagueFlags", L("Länderflaggen ausblenden", "Hide country flags"))}
         </section>
         <section>
-          <h2>Spielerstatistik</h2>
-          ${settingSelect("statisticMode", "Saisonwerte im Spielerprofil")}
-          ${settingSelect("statisticPrecision", "Maximale Nachkommastellen")}
+          <h2>${L("Home & Favoriten", "Home and favorites")}</h2>
+          <a class="source-link" data-route href="/home/">${L("Meine Mannschaften", "My teams")}</a>
+          <a class="source-link" data-route href="/suche/">${L("Vereine und Wettbewerbe suchen", "Search clubs and competitions")}</a>
+        </section>
+        <section>
+          <h2>${L("Spielerstatistik", "Player statistics")}</h2>
+          ${settingSelect("statisticMode", L("Saisonwerte im Spielerprofil", "Season figures on the player profile"))}
+          ${settingSelect("statisticPrecision", L("Maximale Nachkommastellen", "Decimal places"))}
         </section>
         <section>
           <h2>News</h2>
-          ${settingSelect("newsTab", "News-Ansicht beim Öffnen")}
-          ${settingSelect("language", "Artikelsprache")}
-          ${settingToggle("images", "Artikelbilder anzeigen")}
-          ${settingToggle("hideRumors", "Gekennzeichnete Gerüchte ausblenden")}
-          ${settingToggle("autoX", "X-Vorschauen automatisch laden")}
-          <p>Zum Laden der Vorschau verbindet sich dein Browser mit X.</p>
+          ${settingSelect("newsTab", L("News-Ansicht beim Öffnen", "News view on open"))}
+          ${settingSelect("language", L("Artikelsprache", "Article language"))}
+          ${settingToggle("images", L("Artikelbilder anzeigen", "Show article images"))}
+          ${settingToggle("hideRumors", L("Gekennzeichnete Gerüchte ausblenden", "Hide marked rumors"))}
+          ${settingToggle("autoX", L("X-Vorschauen automatisch laden", "Load X previews automatically"))}
+          <p>${L("Zum Laden der Vorschau verbindet sich dein Browser mit X.", "Loading a preview connects your browser to X.")}</p>
         </section>
         <section>
           <h2>Goalavo AI</h2>
-          ${settingSelect("answerLength", "Antwortlänge")}
-          ${settingSelect("creditWarning", "Warnung bei niedrigem Credit-Guthaben")}
-          <a class="source-link" data-route href="/tarife/">Tarif und Credits</a>
+          ${settingSelect("answerLength", L("Antwortlänge", "Answer length"))}
+          ${settingSelect("creditWarning", L("Warnung bei niedrigem Credit-Guthaben", "Warn when credits are low"))}
+          <a class="source-link" data-route href="/tarife/">${L("Tarif und Credits", "Plan and credits")}</a>
         </section>
         <section>
-          <h2>Konto & Datenschutz</h2>
-          <a class="source-link" data-route href="/profil/">Mein Profil</a>
-          <a class="source-link" href="/konto-loeschen/">Konto löschen</a>
+          <h2>${L("Konto & Datenschutz", "Account and privacy")}</h2>
+          <a class="source-link" data-route href="/profil/">${L("Mein Profil", "My profile")}</a>
+          <a class="source-link" href="${uiLang === "en" ? "/en/konto-loeschen/" : "/konto-loeschen/"}">${L("Konto löschen", "Delete account")}</a>
         </section>
       </div>
-      <p class="settings-status" id="settings-status" role="status">${state.session ? "Farbschema und Artikelsprache werden mit deinem Konto synchronisiert. Die übrigen Einstellungen gelten für diesen Browser." : "Die Einstellungen gelten für diesen Browser."}</p>
+      <p class="settings-status" id="settings-status" role="status">${state.session ? L("Farbschema und Artikelsprache werden mit deinem Konto synchronisiert. Die übrigen Einstellungen gelten für diesen Browser.", "Theme and article language sync with your account. The other settings stay in this browser.") : L("Die Einstellungen gelten für diesen Browser.", "These settings stay in this browser.")}</p>
     </section>`;
     view.querySelector("#settings-title")?.setAttribute("tabindex", "-1");
     view.querySelector("#settings-title")?.focus({ preventScroll: true });
@@ -2266,19 +2309,19 @@
     state.tab = tab;
     view.dataset.route = tab;
     document.title = {
-      home: "Meine Mannschaften",
-      spiele: "Fußball heute",
-      live: "Live-Spiele",
-      news: "Fußball-News",
+      home: L("Meine Mannschaften", "My teams"),
+      spiele: L("Fußball heute", "Football today"),
+      live: L("Live-Spiele", "Live matches"),
+      news: L("Fußball-News", "Football news"),
       ai: "Goalavo AI",
-      suche: "Suche",
-      tarife: "Tarife",
-      profil: "Profil",
-      einstellungen: "Einstellungen",
-      spiel: "Spiel",
-      tabelle: "Tabelle",
-      verein: "Verein",
-      spieler: "Spieler",
+      suche: L("Suche", "Search"),
+      tarife: L("Tarife", "Plans"),
+      profil: L("Profil", "Profile"),
+      einstellungen: L("Einstellungen", "Settings"),
+      spiel: L("Spiel", "Match"),
+      tabelle: L("Tabelle", "Table"),
+      verein: L("Verein", "Club"),
+      spieler: L("Spieler", "Player"),
     }[tab] + " · Goalavo";
     state.error = "";
     state.match = null;
@@ -2465,6 +2508,12 @@
       return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
     }
     const setting = event.target.dataset?.setting;
+    if (event.target.id === "ui-language") {
+      const next = event.target.value === "en" ? "en" : "de";
+      try { localStorage.setItem("goalavo-ui", next); } catch {}
+      location.reload();
+      return;
+    }
     if (setting) return saveSetting(event.target);
     if (event.target.id !== "news-club-select") return;
     state.newsClub = event.target.value;
