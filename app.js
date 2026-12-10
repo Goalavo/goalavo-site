@@ -520,7 +520,7 @@
     return (!state.session?.token || confirmedPlan === "free") && !adsQuietRoute();
   }
   function adsQuietRoute() {
-    return ["ai", "tarife", "profil", "einstellungen"].includes(state.tab);
+    return ["ai", "tarife", "profil", "einstellungen", "admin"].includes(state.tab);
   }
   function loadAdConfig() {
     if (!sideAdsRequest) {
@@ -604,6 +604,7 @@
       if (slot.dataset.adMarkup === ad) continue;
       slot.dataset.adMarkup = ad;
       slot.innerHTML = ad;
+      rememberAd(placement, "view");
       if (slotId) pushAdsense(slot);
     }
   }
@@ -626,6 +627,7 @@
       slot.dataset.adSlot = slotId;
       slot.setAttribute("aria-label", "Anzeige");
       slot.innerHTML = adsenseHtml(client, slotId);
+      rememberAd("board", "view");
       pushAdsense(slot);
       return;
     }
@@ -1181,6 +1183,7 @@
     card.className = "story feed-ad";
     card.innerHTML = adsenseHtml(client, slotId);
     feed.children[Math.min(5, feed.children.length - 1)].after(card);
+    rememberAd("feed", "view");
     pushAdsense(card);
   }
   async function showNews() {
@@ -2207,6 +2210,25 @@
     const body = JSON.stringify({ page: tab });
     fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
   }
+  const countedAds = new Set();
+  function rememberAd(placement, kind) {
+    if (!["left", "right", "board", "feed"].includes(placement) || !["view", "click"].includes(kind)) return;
+    const key = kind + ":" + placement + ":" + location.pathname;
+    if (kind === "view" && countedAds.has(key)) return;
+    if (kind === "view") countedAds.add(key);
+    const url = (API || "https://goalavo-api.onrender.com") + "/v1/account/site-view";
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ad: placement, kind }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+  function adminMoney(cents) {
+    const amount = Number(cents);
+    if (!Number.isFinite(amount)) return "–";
+    return (amount / 100).toLocaleString(uiLang === "en" ? "en-GB" : "de-DE", { style: "currency", currency: "EUR" });
+  }
   function adminCards(items) {
     return `<div class="admin-grid">${items.map(([label, value]) => `<div><small>${label}</small><strong>${esc(value)}</strong></div>`).join("")}</div>`;
   }
@@ -2226,29 +2248,24 @@
     state.match = null;
     state.article = null;
     drawChrome();
+    void renderSideAds();
     view.innerHTML = `<article class="article"><h1>Admin</h1><p class="muted">${L("Daten werden geladen.", "Loading.")}</p></article>`;
-    const today = dayKey(new Date());
-    const [health, matches, news, deskResult] = await Promise.all([
-      fetch((API || "https://goalavo-api.onrender.com") + "/health").then((response) => response.ok).catch(() => false),
-      call("/v1/live/matches?date=" + today + "&catalog=with-cups", {}, null).then((result) => result.data || []).catch(() => null),
-      call("/v1/news?language=" + (uiLang === "en" ? "en" : "de"), {}, null).then((result) => result.data || []).catch(() => null),
-      call("/v1/account/admin", {}, state.session?.token).then((result) => ({ ok: true, result })).catch((error) => ({ ok: false, error })),
-    ]);
+    const deskResult = await call("/v1/account/admin", {}, state.session?.token)
+      .then((result) => ({ ok: true, result }))
+      .catch((error) => ({ ok: false, error }));
     if (!activeView(revision) || !isAdmin()) return;
-    const games = Array.isArray(matches) ? matches : [];
-    const stories = Array.isArray(news) ? news : [];
-    const live = games.filter((match) => liveStates.has(match.status)).length;
-    const done = games.filter((match) => finishedMatches.has(match.status)).length;
-    const credits = state.overview?.credits;
     const profile = state.session?.profile || {};
-    const leagues = groupsOf(games).slice(0, 12);
     const desk = deskResult.ok ? deskResult.result : null;
     const accounts = desk?.accounts || {};
-    const people = Array.isArray(desk?.people) ? desk.people : [];
+    const people = (Array.isArray(desk?.people) ? desk.people : []).slice().sort((a, b) => Number(Boolean(a.automated)) - Number(Boolean(b.automated)));
+    const humans = people.filter((person) => !person.automated).length;
+    const automated = people.length - humans;
     const purchases = Array.isArray(desk?.purchases?.recent) ? desk.purchases.recent : [];
     const pages = Array.isArray(desk?.traffic?.pages) ? desk.traffic.pages : [];
     const spenders = Array.isArray(desk?.credits?.top) ? desk.credits.top : [];
     const aiDays = Array.isArray(desk?.ai?.days) ? desk.ai.days : [];
+    const ads = Array.isArray(desk?.ads) ? desk.ads : [];
+    const adName = { left: L("Links", "Left"), right: L("Rechts", "Right"), board: L("Oben", "Top"), feed: L("In den News", "Inside news") };
     view.innerHTML = `<section class="admin-desk">
       <header class="admin-head">
         <div>
@@ -2259,44 +2276,58 @@
       </header>
       ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
       <section class="admin-section">
-        <h2>${L("Betrieb", "Service")}</h2>
-        ${adminCards([
-          [L("Server", "Server"), health ? L("erreichbar", "up") : L("nicht erreichbar", "down")],
-          [L("Spiele heute", "Matches today"), matches ? String(games.length) : "–"],
-          ["Live", matches ? String(live) : "–"],
-          [L("Beendet", "Finished"), matches ? String(done) : "–"],
-          ["News", news ? String(stories.length) : "–"],
-          [L("Dein Tarif", "Your plan"), profile.plan || "free"],
-          ["Credits", credits ? String(credits.remaining) + " / " + String(credits.monthly) : "–"],
-        ])}
-      </section>
-      <section class="admin-section">
-        <h2>${L("Konten", "Accounts")}</h2>
+        <h2>${L("Nutzer", "Users")}</h2>
+        <p class="admin-note">${L("Der Name ist das, was bei der Anmeldung eingetragen wurde. „Wirkt automatisch“ heißt: der Name ist eine Zufallskette oder die E-Mail hat ungewöhnlich viele Punkte. Das ist kein Mensch, den du kennst. „Offen“ heißt, die E-Mail wurde nie bestätigt.", "The name is whatever was typed at signup. “Looks automatic” means the name is a random string or the email has an unusual number of dots. That is not a person you know. “Unconfirmed” means the email was never confirmed.")}</p>
         ${desk ? adminCards([
           [L("Gesamt", "Total"), String(accounts.total ?? 0)],
+          [L("Sieht nach einer Person aus", "Looks like a person"), String(humans)],
+          [L("Wirkt automatisch", "Looks automatic"), String(automated)],
           ["Free", String(accounts.free ?? 0)],
           ["Pro", String(accounts.pro ?? 0)],
           ["Elite", String(accounts.elite ?? 0)],
           [L("E-Mail bestätigt", "Email confirmed"), String(accounts.verified ?? 0)],
-          [L("Mit Extra-Credits", "With extra credits"), String(accounts.withBonus ?? 0)],
-          [L("Sitzungen", "Sessions"), String(accounts.sessions ?? 0)],
           [L("Aktiv in 7 Tagen", "Active in 7 days"), String(accounts.seen7d ?? 0)],
-          [L("Geräte", "Devices"), String(accounts.installs ?? 0)],
-          ["Push", String(accounts.pushDevices ?? 0)],
-          [L("Kommentarsperre", "Comment ban"), String(accounts.blocked ?? 0)],
-        ]) : `<p class="muted">${L("Noch keine Kontodaten.", "No account data yet.")}</p>`}
+        ]) : ""}
+        ${adminTable(
+          [L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen")],
+          people.map((person) => [
+            esc(person.displayName || "–"),
+            esc(person.email),
+            person.automated ? L("wirkt automatisch", "looks automatic") : L("Person", "Person"),
+            esc(person.plan) + (person.verified ? "" : " · " + L("offen", "unconfirmed")),
+            esc(person.credits30d || 0),
+            esc(adminWhen(person.lastSeen)),
+          ]),
+          L("Keine Konten.", "No accounts."),
+        )}
       </section>
       <section class="admin-section">
         <h2>${L("Käufe", "Purchases")}</h2>
-        <p class="admin-note">${L("Nur Käufe über Google Play. Ein Kauf über die Website ist auf diesem Server nicht angebunden.", "Google Play purchases only. A purchase on the website is not connected on this server.")}</p>
+        <p class="admin-note">${L("Der Betrag ist der Listenpreis. Google behält davon einen Anteil, die Auszahlung ist kleiner. Käufe über die Website sind auf diesem Server nicht angebunden.", "The amount is the list price. Google keeps a share, so the payout is smaller. Purchases on the website are not connected on this server.")}</p>
         ${desk ? adminCards([
           [L("Aktiv", "Active"), String(desk.purchases?.active ?? 0)],
           [L("Widerrufen", "Revoked"), String(desk.purchases?.revoked ?? 0)],
+          [L("Listenpreis, aktiv", "List price, active"), adminMoney(desk.purchases?.listedCents ?? 0)],
         ]) + adminTable(
-          [L("Wann", "When"), L("Konto", "Account"), L("Produkt", "Product"), L("Stand", "Status")],
-          purchases.map((item) => [esc(adminWhen(item.createdAt)), esc(item.email), esc(item.productId), item.revokedAt ? L("widerrufen", "revoked") : L("aktiv", "active")]),
+          [L("Wann", "When"), L("Konto", "Account"), L("Gekauft", "Bought"), L("Preis", "Price"), L("Stand", "Status")],
+          purchases.map((item) => [
+            esc(adminWhen(item.createdAt)),
+            esc(item.email),
+            esc(item.name || item.productId),
+            item.cents == null ? "–" : esc(adminMoney(item.cents)),
+            item.revokedAt ? L("widerrufen", "revoked") : L("aktiv", "active"),
+          ]),
           L("Noch kein Kauf.", "No purchase yet."),
         ) : ""}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Werbung", "Ads")}</h2>
+        <p class="admin-note">${L("Das Geld steht nur in AdSense. Goalavo sieht den Betrag nicht. Hier siehst du, wie oft jeder Platz seit diesem Stand angezeigt wurde. Klicks zählen nur bei der Eigenwerbung, nicht bei Google.", "The money is only in AdSense. Goalavo cannot see the amount. This shows how often each placement was displayed since this version. Clicks count only for house ads, not for Google.")}</p>
+        ${adminTable(
+          [L("Platz", "Placement"), L("Anzeigen, 30 Tage", "Views, 30 days"), L("Klicks", "Clicks")],
+          ads.map((item) => [adName[item.placement] || esc(item.placement), esc(item.views), esc(item.clicks)]),
+          L("Noch keine gezählte Anzeige. Die Zahlen beginnen, sobald jemand eine Seite mit Werbung öffnet.", "No counted ad yet. The numbers start once someone opens a page that shows an ad."),
+        )}
       </section>
       <section class="admin-section">
         <h2>${L("Credits und KI", "Credits and AI")}</h2>
@@ -2317,7 +2348,7 @@
       </section>
       <section class="admin-section">
         <h2>${L("Besucher", "Visitors")}</h2>
-        <p class="admin-note">${L("Seitenaufrufe zählen ab jetzt. Ältere Besuche wurden nie gespeichert. Gesucht wird nicht mitgezählt, nur welche Seite geöffnet wurde.", "Page views count from now. Older visits were never stored. Searches are not stored, only which page was opened.")}</p>
+        <p class="admin-note">${L("Seitenaufrufe zählen ab jetzt. Ältere Besuche wurden nie gespeichert.", "Page views count from now. Older visits were never stored.")}</p>
         ${desk ? adminCards([
           [L("Heute", "Today"), String(desk.traffic?.today ?? 0)],
           [L("7 Tage", "7 days"), String(desk.traffic?.week ?? 0)],
@@ -2336,30 +2367,6 @@
           [L("Versteckt", "Hidden"), String(desk.community?.hidden ?? 0)],
           [L("Meldungen", "Reports"), String(desk.community?.reports ?? 0)],
         ]) : ""}
-      </section>
-      <section class="admin-section">
-        <h2>${L("Nutzer", "Users")}</h2>
-        <p class="admin-note">${L("Zuletzt gesehen kommt aus der letzten Anmeldung. Ein eigenes Registrierdatum gibt es in der Datenbank nicht. Es werden höchstens 200 Konten gezeigt.", "Last seen comes from the latest sign-in. The database has no separate signup date. At most 200 accounts are shown.")}</p>
-        ${adminTable(
-          [L("Name", "Name"), L("E-Mail", "Email"), L("Tarif", "Plan"), L("Extra", "Extra"), L("30 Tage", "30 days"), L("Käufe", "Purchases"), L("Zuletzt", "Last seen"), L("Sprache", "Language")],
-          people.map((person) => [
-            esc(person.displayName || "–"),
-            esc(person.email),
-            esc(person.plan) + (person.verified ? "" : " · " + L("offen", "unconfirmed")),
-            esc(person.bonusCredits || 0),
-            esc(person.credits30d || 0),
-            esc(person.purchases || 0),
-            esc(adminWhen(person.lastSeen)),
-            esc(person.newsLanguage || "–") + (person.commentBlocked ? " · " + L("gesperrt", "banned") : ""),
-          ]),
-          L("Keine Konten.", "No accounts."),
-        )}
-      </section>
-      <section class="admin-section">
-        <h2>${L("Ligen heute", "Leagues today")}</h2>
-        ${leagues.length ? `<ul class="admin-list">${leagues.map((group) => `<li><span>${esc(group.name)}</span><b>${group.games.length}</b></li>`).join("")}</ul>` : `<p class="muted">${matches ? L("Heute liegen keine Spiele vor.", "No matches today.") : L("Die Spiele konnten nicht geladen werden.", "Matches could not be loaded.")}</p>`}
-        <h2>${L("Letzte Meldungen", "Latest stories")}</h2>
-        ${stories.length ? `<ul class="admin-list">${stories.slice(0, 8).map((story) => `<li><span>${esc(story.title || story.headline || L("Ohne Titel", "Untitled"))}</span></li>`).join("")}</ul>` : `<p class="muted">${news ? L("Keine Meldungen.", "No stories.") : L("Die News konnten nicht geladen werden.", "News could not be loaded.")}</p>`}
       </section>
     </section>`;
   }
@@ -2631,6 +2638,11 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
+    const adLink = target.closest(".side-ad a, #board-ad a, .feed-ad a");
+    if (adLink) {
+      const rail = adLink.closest("[data-ad-rail]");
+      rememberAd(rail?.dataset.adRail || (adLink.closest("#board-ad") ? "board" : "feed"), "click");
+    }
     if (target.closest("#header-language")) {
       const menu = document.querySelector("#header-language-menu");
       const open = menu?.hasAttribute("hidden");

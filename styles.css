@@ -1267,7 +1267,8 @@ footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: 
 .goalavo .admin-scroll { overflow-x: auto; }
 .goalavo .admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .goalavo .admin-table th { text-align: left; color: var(--muted); font-weight: 550; font-size: 12px; }
-.goalavo .admin-table th, .goalavo .admin-table td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+.goalavo .admin-table th, .goalavo .admin-table td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.goalavo:has(.admin-desk) .ad-rail { display: none !important; }
 .goalavo .admin-split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 28px; }
 @media (max-width: 800px) { .goalavo .admin-split { grid-template-columns: 1fr; } }
 .goalavo .article h2 { font-size: 18px; margin: 22px 0 8px; }
