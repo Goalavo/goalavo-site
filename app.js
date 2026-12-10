@@ -2273,6 +2273,7 @@
           <p class="muted">${esc(profile.email || ADMIN_EMAIL)}${desk?.generatedAt ? " · " + esc(adminWhen(desk.generatedAt)) : ""}</p>
         </div>
         <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
+        ${automated ? `<button class="text" type="button" id="admin-delete-automated">${L("Automatische Konten löschen", "Delete automatic accounts")}</button>` : ""}
       </header>
       ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
       <section class="admin-section">
@@ -2757,6 +2758,21 @@
     if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
     if (target.id === "to-account") return navigate("profil");
     if (target.id === "admin-refresh") return showAdmin();
+    if (target.id === "admin-delete-automated") {
+      const sure = window.confirm(L(
+        "Die Konten mit Zufallsnamen oder auffälliger E-Mail werden gelöscht. Deins und die normalen Namen bleiben.",
+        "Accounts with a random name or an unusual email will be deleted. Yours and the normal names stay.",
+      ));
+      if (!sure) return;
+      target.disabled = true;
+      call("/v1/account/admin/automated", { method: "POST" }, state.session?.token)
+        .then(() => showAdmin())
+        .catch((error) => {
+          target.disabled = false;
+          window.alert(error.message);
+        });
+      return;
+    }
     if (target.id === "logout") {
       saveSession(null);
       state.overview = null;
