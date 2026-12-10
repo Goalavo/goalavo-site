@@ -1319,7 +1319,7 @@
             ${state.chat.length ? state.chat.map((message) => {
               const isUser = message.role === "user";
               return `<div class="bubble ${isUser ? "user" : ""}">
-                <span class="speaker">${isUser ? "Du" : "Goalavo AI"}</span><p>${esc(message.content)}</p>
+                <span class="speaker">${isUser ? L("Du", "You") : "Goalavo AI"}</span><p>${esc(message.content)}</p>
               </div>`;
             }).join("") : `<div class="chat-empty"><h2>${L("Was möchtest du wissen?", "What do you want to know?")}</h2>
               <p>${signedIn ? L("Schreib eine Frage oder wähle einen Vorschlag.", "Type a question or pick a suggestion.") : L("Melde dich an, um eine Frage zu stellen.", "Sign in to ask a question.")}</p></div>`}
@@ -2628,9 +2628,9 @@
       try {
         const result = await call("/v1/ai/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength, mode: state.chatModel === "deep" ? "deep" : "match" }),
+          body: JSON.stringify({ messages: chatPayload(), answerLength: settings.answerLength, mode: state.chatModel === "deep" ? "deep" : "match", language: uiLang }),
         });
-        if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || "Keine Antwort." });
+        if (state.session === session) state.chat.push({ role: "assistant", content: result.text || result.answer || L("Keine Antwort.", "No answer.") });
       } catch (error) {
         if (state.session === session) state.chatError = error.message;
       } finally {
