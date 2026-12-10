@@ -44,8 +44,10 @@
       var choice = event.target && event.target.getAttribute("data-choice");
       if (choice !== "all" && choice !== "necessary") return;
       save(choice);
+      document.documentElement.classList.remove("cookie-lock");
       box.remove();
     });
+    document.documentElement.classList.add("cookie-lock");
     document.body.appendChild(box);
   }
   function ready() {

@@ -1139,11 +1139,15 @@ footer a:hover { text-decoration: underline; }
 }
 .cookie-consent {
   position: fixed;
-  z-index: 40;
-  inset: auto 16px 16px;
+  z-index: 80;
+  inset: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
+  padding: 16px;
+  background: rgb(28 25 21 / 46%);
 }
+html.cookie-lock, html.cookie-lock body { overflow: hidden; }
 .cookie-consent-card {
   width: min(560px, 100%);
   padding: 18px 18px 16px;
