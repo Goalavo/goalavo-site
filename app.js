@@ -2273,7 +2273,6 @@
           <p class="muted">${esc(profile.email || ADMIN_EMAIL)}${desk?.generatedAt ? " · " + esc(adminWhen(desk.generatedAt)) : ""}</p>
         </div>
         <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
-        ${automated ? `<button class="text" type="button" id="admin-delete-automated">${L("Automatische Konten löschen", "Delete automatic accounts")}</button>` : ""}
       </header>
       ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
       <section class="admin-section">
@@ -2290,7 +2289,7 @@
           [L("Aktiv in 7 Tagen", "Active in 7 days"), String(accounts.seen7d ?? 0)],
         ]) : ""}
         ${adminTable(
-          [L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen")],
+          [L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen"), ""],
           people.map((person) => [
             esc(person.displayName || "–"),
             esc(person.email),
@@ -2298,6 +2297,7 @@
             esc(person.plan) + (person.verified ? "" : " · " + L("offen", "unconfirmed")),
             esc(person.credits30d || 0),
             esc(adminWhen(person.lastSeen)),
+            person.email === ADMIN_EMAIL || !person.id ? "" : `<button type="button" class="text" data-delete-account="${esc(person.id)}" data-delete-email="${esc(person.email)}">${L("Löschen", "Delete")}</button>`,
           ]),
           L("Keine Konten.", "No accounts."),
         )}
@@ -2758,17 +2758,18 @@
     if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
     if (target.id === "to-account") return navigate("profil");
     if (target.id === "admin-refresh") return showAdmin();
-    if (target.id === "admin-delete-automated") {
-      const sure = window.confirm(L(
-        "Die Konten mit Zufallsnamen oder auffälliger E-Mail werden gelöscht. Deins und die normalen Namen bleiben.",
-        "Accounts with a random name or an unusual email will be deleted. Yours and the normal names stay.",
-      ));
+    const removeAccount = target.closest("[data-delete-account]");
+    if (removeAccount) {
+      const id = removeAccount.getAttribute("data-delete-account") || "";
+      const address = removeAccount.getAttribute("data-delete-email") || "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+      const sure = window.confirm(L(`Das Konto ${address} wird gelöscht.`, `The account ${address} will be deleted.`));
       if (!sure) return;
-      target.disabled = true;
-      call("/v1/account/admin/automated", { method: "POST" }, state.session?.token)
+      removeAccount.disabled = true;
+      call("/v1/account/admin/" + id, { method: "DELETE" }, state.session?.token)
         .then(() => showAdmin())
         .catch((error) => {
-          target.disabled = false;
+          removeAccount.disabled = false;
           window.alert(error.message);
         });
       return;
