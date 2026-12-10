@@ -158,6 +158,28 @@ footer a:hover { text-decoration: underline; }
 .goalavo nav a[aria-current="page"] { background: var(--green); color: var(--on-accent); }
 .goalavo nav em { margin-left: 6px; font-style: normal; font-size: 12px; }
 .goalavo .top-actions { display: flex; align-items: center; gap: 6px; justify-self: end; }
+.goalavo .lang-switch {
+  display: flex;
+  height: 44px;
+  padding: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.goalavo .lang-switch button {
+  min-width: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.goalavo .lang-switch button[aria-pressed="true"] {
+  background: var(--green);
+  color: var(--on-accent);
+}
 .goalavo .credit-link, .goalavo .header-icon {
   display: inline-flex;
   justify-content: center;
