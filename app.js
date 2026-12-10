@@ -38,7 +38,8 @@
     : "";
 
   const tabs = [["home", "Home"], ["spiele", L("Spiele", "Matches")], ["live", "Live"], ["news", "News"], ["ai", L("KI", "AI")]];
-  const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
+  const routes = new Set([...tabs.map(([id]) => id), "admin", "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
+  const ADMIN_EMAIL = "rostpeter94@gmail.com";
   const matchPanels = [["verlauf", L("Verlauf", "Events")], ["aufstellung", L("Aufstellung", "Lineups")], ["statistik", L("Statistik", "Stats")], ["tabelle", L("Tabelle", "Table")]];
   const newsCategories = [["personal", L("Für dich", "For you")], ["top", "Top News"], ["club", L("Mein Verein", "My club")], ["transfers", "Transfers"]];
   const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
@@ -421,6 +422,10 @@
       });
     }
   }
+  function isAdmin() {
+    const email = state.session?.profile?.email || "";
+    return String(email).trim().toLowerCase() === ADMIN_EMAIL;
+  }
   function drawChrome() {
     applyShellLanguage();
     const liveCount = state.tab === "live" ? state.matches.filter((match) => liveStates.has(match.status)).length : 0;
@@ -428,7 +433,7 @@
     const markup = tabs.map(([id, label]) => {
       const extra = id === "live" && liveCount ? `<em>${liveCount}</em>` : "";
       return `<a href="${routePath(id)}" data-route ${activeTab === id ? 'aria-current="page"' : ""}>${label}${extra}</a>`;
-    }).join("");
+    }).join("") + (isAdmin() ? `<a href="/admin/" data-route ${state.tab === "admin" ? 'aria-current="page"' : ""}>Admin</a>` : "");
     if (markup !== navigationMarkup) {
       tabBar.innerHTML = markup;
       navigationMarkup = markup;
@@ -2195,6 +2200,46 @@
     }
   }
 
+  async function showAdmin() {
+    const revision = ++viewRevision;
+    state.match = null;
+    state.article = null;
+    drawChrome();
+    view.innerHTML = `<article class="article"><h1>Admin</h1><p class="muted">${L("Daten werden geladen.", "Loading.")}</p></article>`;
+    const today = dayKey(new Date());
+    const [health, matches, news] = await Promise.all([
+      fetch((API || "https://goalavo-api.onrender.com") + "/health").then((response) => response.ok).catch(() => false),
+      call("/v1/live/matches?date=" + today + "&catalog=with-cups", {}, null).then((result) => result.data || []).catch(() => null),
+      call("/v1/news?language=" + (uiLang === "en" ? "en" : "de"), {}, null).then((result) => result.data || []).catch(() => null),
+    ]);
+    if (!activeView(revision) || !isAdmin()) return;
+    const games = Array.isArray(matches) ? matches : [];
+    const stories = Array.isArray(news) ? news : [];
+    const live = games.filter((match) => liveStates.has(match.status)).length;
+    const done = games.filter((match) => finishedMatches.has(match.status)).length;
+    const credits = state.overview?.credits;
+    const profile = state.session?.profile || {};
+    const leagues = groupsOf(games).slice(0, 12);
+    view.innerHTML = `<article class="article">
+      <h1>Admin</h1>
+      <p class="muted">${esc(profile.email || ADMIN_EMAIL)}</p>
+      <div class="admin-grid">
+        <div><small>${L("Server", "Server")}</small><strong>${health ? L("erreichbar", "up") : L("nicht erreichbar", "down")}</strong></div>
+        <div><small>${L("Spiele heute", "Matches today")}</small><strong>${matches ? games.length : "–"}</strong></div>
+        <div><small>Live</small><strong>${matches ? live : "–"}</strong></div>
+        <div><small>${L("Beendet", "Finished")}</small><strong>${matches ? done : "–"}</strong></div>
+        <div><small>News</small><strong>${news ? stories.length : "–"}</strong></div>
+        <div><small>${L("Tarif", "Plan")}</small><strong>${esc(profile.plan || "free")}</strong></div>
+        <div><small>Credits</small><strong>${credits ? esc(credits.remaining) + " / " + esc(credits.monthly) : "–"}</strong></div>
+      </div>
+      <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
+      <h2>${L("Ligen heute", "Leagues today")}</h2>
+      ${leagues.length ? `<ul class="admin-list">${leagues.map((group) => `<li><span>${esc(group.name)}</span><b>${group.games.length}</b></li>`).join("")}</ul>` : `<p class="muted">${matches ? L("Heute liegen keine Spiele vor.", "No matches today.") : L("Die Spiele konnten nicht geladen werden.", "Matches could not be loaded.")}</p>`}
+      <h2>${L("Letzte Meldungen", "Latest stories")}</h2>
+      ${stories.length ? `<ul class="admin-list">${stories.slice(0, 8).map((story) => `<li><span>${esc(story.title || story.headline || L("Ohne Titel", "Untitled"))}</span></li>`).join("")}</ul>` : `<p class="muted">${news ? L("Keine Meldungen.", "No stories.") : L("Die News konnten nicht geladen werden.", "News could not be loaded.")}</p>`}
+    </article>`;
+  }
+
   async function showAccount() {
     const revision = ++viewRevision;
     state.match = null;
@@ -2213,6 +2258,7 @@
         <p>${esc(profile.email || "")}</p>
         <p>${L("Tarif", "Plan")} ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} ${L("von", "of")} ${esc(credits.monthly)} ${L("Credits übrig", "credits left")}` : ""}</p>
         <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
+        ${isAdmin() ? `<p><a class="primary" data-route href="/admin/">Admin</a></p>` : ""}
         <button class="primary" type="button" id="logout">${L("Abmelden", "Sign out")}</button>
       </article>` : `<article class="article"><h1>${L("Konto", "Account")}</h1>
         <p class="muted">${L("Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.", "One account works in the app and here. The password needs at least 12 characters.")}</p>
@@ -2374,6 +2420,7 @@
       suche: L("Suche", "Search"),
       tarife: L("Tarife", "Plans"),
       profil: L("Profil", "Profile"),
+      admin: "Admin",
       einstellungen: L("Einstellungen", "Settings"),
       spiel: L("Spiel", "Match"),
       tabelle: L("Tabelle", "Table"),
@@ -2401,6 +2448,11 @@
       if (query.get("verein")) state.newsClub = query.get("verein");
       const article = query.get("artikel");
       return article ? openArticle(article) : showNews();
+    }
+    if (tab === "admin") {
+      if (state.session) await loadAccount();
+      if (!isAdmin()) return navigate("spiele", {}, true);
+      return showAdmin();
     }
     if (tab === "einstellungen") return showSettings();
     if (tab === "tarife") return showPlans();
@@ -2567,6 +2619,7 @@
     }
     if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
     if (target.id === "to-account") return navigate("profil");
+    if (target.id === "admin-refresh") return showAdmin();
     if (target.id === "logout") {
       saveSession(null);
       state.overview = null;

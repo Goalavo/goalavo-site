@@ -1233,3 +1233,29 @@ html.cookie-lock, html.cookie-lock body { overflow: hidden; }
 }
 footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: var(--green); font-weight: 500; }
 
+
+.goalavo .admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.goalavo .admin-grid div {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.goalavo .admin-grid small { display: block; color: var(--muted); font-size: 12px; }
+.goalavo .admin-grid strong { display: block; margin-top: 4px; font-size: 20px; letter-spacing: -0.03em; }
+.goalavo .admin-list { list-style: none; margin: 0 0 18px; padding: 0; }
+.goalavo .admin-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.goalavo .admin-list b { font-variant-numeric: tabular-nums; }
+.goalavo .article h2 { font-size: 18px; margin: 22px 0 8px; }
