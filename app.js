@@ -1850,32 +1850,36 @@
     const rows = (Array.isArray(history) ? history : []).filter(team => team?.name);
     const logos = new Map();
     for (const team of rows) {
+      if (!httpsUrl(team.image)?.href) continue;
+      if (team.id) logos.set("id:" + team.id, team.image);
       const key = clubKey(team.name);
-      if (key && httpsUrl(team.image)?.href && !logos.has(key)) logos.set(key, { image: team.image, id: team.id, name: team.name });
+      if (key && !logos.has(key)) logos.set(key, team.image);
     }
-    const merged = new Map();
-    for (const team of rows) {
-      const known = logos.get(clubKey(team.name));
-      const image = httpsUrl(team.image)?.href ? team.image : known?.image;
-      const id = team.id || known?.id;
-      const name = image && known && !httpsUrl(team.image)?.href ? known.name : team.name;
-      const start = team.start?.slice(0, 4) || "";
-      const end = team.end?.slice(0, 4) || start;
-      const key = clubKey(name) + "|" + start + "|" + end;
-      const next = { ...team, name, image, id };
-      const existing = merged.get(key);
-      if (!existing || (!httpsUrl(existing.image)?.href && httpsUrl(image)?.href)) merged.set(key, next);
-    }
-    const list = [...merged.values()];
-    const year = (value) => Number(String(value || "").slice(0, 4)) || 0;
-    return list.filter(team => {
-      const start = year(team.start);
-      const end = year(team.end) || start;
-      if (!start) return true;
-      return !list.some(other => other !== team && clubKey(other.name) === clubKey(team.name) &&
-        year(other.start) <= start && (year(other.end) || year(other.start)) >= end &&
-        ((year(other.end) || year(other.start)) - year(other.start)) > (end - start));
+    const kept = rows.filter(team => {
+      if (team.start || team.id) return true;
+      const end = String(team.end || "").slice(0, 10);
+      return !end || !rows.some(other => other !== team && other.start && clubKey(other.name) === clubKey(team.name) && String(other.end || "").slice(0, 10) === end);
     });
+    const time = value => Date.parse(value) || 0;
+    const sorted = kept.map(team => ({
+      ...team,
+      image: httpsUrl(team.image)?.href ? team.image : logos.get("id:" + team.id) || logos.get(clubKey(team.name)) || "",
+    })).sort((a, b) => time(a.start) - time(b.start) || time(a.end) - time(b.end));
+    const merged = [];
+    for (const team of sorted) {
+      const previous = merged.at(-1);
+      const sameClub = previous && previous.id && previous.id === team.id;
+      if (sameClub && (!previous.end || !team.start || time(previous.end) >= time(team.start) - 172800000)) {
+        if (!previous.start || (team.start && time(team.start) < time(previous.start))) previous.start = team.start;
+        if (team.end && (!previous.end || time(team.end) > time(previous.end))) previous.end = team.end;
+        if (!httpsUrl(previous.image)?.href && httpsUrl(team.image)?.href) previous.image = team.image;
+        if (String(team.name).length > String(previous.name).length) previous.name = team.name;
+        continue;
+      }
+      if (previous && previous.start && !previous.end && team.start && time(team.start) > time(previous.start)) previous.end = team.start;
+      merged.push({ ...team });
+    }
+    return merged.reverse();
   }
   function playerProfile(player) {
     const position = clubPositions.find(([key]) => key === String(player.position).toLowerCase())?.[1] || player.position;
@@ -1893,7 +1897,9 @@
     const statsRow = seasonValues.filter(([key]) => key !== "matches_played" || settings.statisticMode === "total")
       .map(([key, name]) => `<div><dt>${name}</dt><dd>${(stats[key] / divisor).toLocaleString(uiLocale, { maximumFractionDigits: Number(settings.statisticPrecision) })}</dd></div>`).join("");
     const clubList = (label, clubs) => clubs.length ? `<section class="result-group"><h2>${label}</h2>${clubs.map(club => {
-      const period = [club.start?.slice(0, 4), club.end?.slice(0, 4)].filter(Boolean).join(" – ");
+      const start = club.start?.slice(0, 4) || "";
+      const end = club.end?.slice(0, 4) || "";
+      const period = start && end && start !== end ? `${start} – ${end}` : start && !club.end ? `${start} –` : !start && end ? `– ${end}` : start || end;
       return `<div class="result-row">${crest(httpsUrl(club.image)?.href, club.name)}<span>${clubLink(club.id, club.name)}${period ? `<small>${esc(period)}</small>` : ""}</span></div>`;
     }).join("")}</section>` : "";
     return `${position ? `<p>${esc(position)}</p>` : ""}
