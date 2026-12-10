@@ -2248,7 +2248,6 @@
           <h1>Admin</h1>
           <p class="muted">${esc(profile.email || ADMIN_EMAIL)}${desk?.generatedAt ? " · " + esc(adminWhen(desk.generatedAt)) : ""}</p>
         </div>
-        <button class="text" type="button" id="admin-delete-selected" disabled>${L("Markierte löschen", "Delete selected")}</button>
         <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
       </header>
       ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
@@ -2265,6 +2264,7 @@
           [L("E-Mail bestätigt", "Email confirmed"), String(accounts.verified ?? 0)],
           [L("Aktiv in 7 Tagen", "Active in 7 days"), String(accounts.seen7d ?? 0)],
         ]) : ""}
+        <button class="admin-delete" type="button" id="admin-delete-selected" hidden>${L("Markierte löschen", "Delete selected")}</button>
         ${adminTable(
           [`<input type="checkbox" id="admin-pick-all" aria-label="${L("Alle markieren", "Select all")}">`, L("Name", "Name"), L("E-Mail", "Email"), L("Was es ist", "What it is"), L("Tarif", "Plan"), L("Credits, 30 Tage", "Credits, 30 days"), L("Zuletzt", "Last seen")],
           people.map((person) => [
@@ -2735,6 +2735,13 @@
     if (target.id === "news-back") return navigate("news", { kategorie: state.newsCategory, verein: state.newsClub });
     if (target.id === "to-account") return navigate("profil");
     if (target.id === "admin-refresh") return showAdmin();
+    if (target.id === "admin-pick-all" || target.matches?.("[data-account-pick]")) {
+      if (target.id === "admin-pick-all") {
+        view.querySelectorAll("[data-account-pick]").forEach((box) => { box.checked = target.checked; });
+      }
+      syncAdminDelete();
+      return;
+    }
     if (target.id === "admin-delete-selected") {
       const ids = [...view.querySelectorAll("[data-account-pick]:checked")]
         .map((box) => box.getAttribute("data-account-pick") || "")
@@ -2763,17 +2770,23 @@
       return showAccount();
     }
   }, { signal });
+  function syncAdminDelete() {
+    const boxes = [...view.querySelectorAll("[data-account-pick]")];
+    const count = boxes.filter((box) => box.checked).length;
+    const button = document.querySelector("#admin-delete-selected");
+    if (button) {
+      button.hidden = count === 0;
+      button.textContent = count ? L(`${count} löschen`, `Delete ${count}`) : L("Markierte löschen", "Delete selected");
+    }
+    const all = document.querySelector("#admin-pick-all");
+    if (all) all.checked = boxes.length > 0 && count === boxes.length;
+  }
   document.addEventListener("change", (event) => {
     if (event.target.matches?.("[data-account-pick], #admin-pick-all")) {
       if (event.target.id === "admin-pick-all") {
         view.querySelectorAll("[data-account-pick]").forEach((box) => { box.checked = event.target.checked; });
       }
-      const boxes = [...view.querySelectorAll("[data-account-pick]")];
-      const count = boxes.filter((box) => box.checked).length;
-      const button = document.querySelector("#admin-delete-selected");
-      if (button) button.disabled = count === 0;
-      const all = document.querySelector("#admin-pick-all");
-      if (all && event.target.id !== "admin-pick-all") all.checked = boxes.length > 0 && count === boxes.length;
+      syncAdminDelete();
       return;
     }
     if (event.target.id === "schedule-phase" && scheduleView?.slot.contains(event.target)) {

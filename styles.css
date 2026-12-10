@@ -1262,6 +1262,21 @@ footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: 
 .goalavo .admin-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 8px; }
 .goalavo .admin-head h1 { margin: 0; }
 .goalavo .admin-head .muted { margin: 4px 0 0; }
+.goalavo .admin-delete {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #9f2d2d;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.goalavo .admin-delete[hidden] { display: none; }
 .goalavo .admin-section h2 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
 .goalavo .admin-note { margin: 0 0 10px; color: var(--muted); font-size: 13px; max-width: 70ch; }
 .goalavo .admin-scroll { overflow-x: auto; }
