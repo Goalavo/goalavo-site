@@ -39,7 +39,7 @@
 
   const tabs = [["home", "Home"], ["spiele", L("Spiele", "Matches")], ["live", "Live"], ["news", "News"], ["ai", L("KI", "AI")]];
   const routes = new Set([...tabs.map(([id]) => id), "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
-  const matchPanels = [["verlauf", "Verlauf"], ["aufstellung", "Aufstellung"], ["statistik", "Statistik"], ["tabelle", "Tabelle"]];
+  const matchPanels = [["verlauf", L("Verlauf", "Events")], ["aufstellung", L("Aufstellung", "Lineups")], ["statistik", L("Statistik", "Stats")], ["tabelle", L("Tabelle", "Table")]];
   const newsCategories = [["personal", L("Für dich", "For you")], ["top", "Top News"], ["club", L("Mein Verein", "My club")], ["transfers", "Transfers"]];
   const newsLanguages = Object.entries({ de: "Deutsch", en: "English", es: "Español", fr: "Français", it: "Italiano", pt: "Português", nl: "Nederlands", tr: "Türkçe", el: "Ελληνικά", ar: "العربية", ja: "日本語" });
   const settingChoices = {
@@ -398,8 +398,10 @@
     const headerMenu = document.querySelector("#header-language-menu");
     if (headerLanguage && headerMenu) {
       const current = headerMenu.querySelector(`[data-ui-lang="${uiLang}"]`);
-      headerLanguage.querySelector(".lang-flag").textContent = current?.querySelector("span")?.textContent || "🇬🇧";
-      headerLanguage.querySelector(".lang-name").textContent = current?.textContent.replace(current.querySelector("span")?.textContent || "", "").trim() || "English";
+      const flag = headerLanguage.querySelector(".lang-flag");
+      const source = current?.querySelector(".lang-flag");
+      if (flag && source) flag.replaceWith(source.cloneNode(true));
+      headerLanguage.querySelector(".lang-name").textContent = current?.querySelector(".lang-name")?.textContent || "English";
       headerLanguage.setAttribute("aria-label", L("Sprache", "Language"));
       headerMenu.querySelectorAll("[data-ui-lang]").forEach((option) => {
         option.setAttribute("aria-selected", option.getAttribute("data-ui-lang") === uiLang ? "true" : "false");
@@ -541,7 +543,7 @@
     document.head.appendChild(script);
   }
   function adsenseHtml(client, slot) {
-    return `<div class="adsense-unit"><span class="board-ad-label">Anzeige</span>
+    return `<div class="adsense-unit"><span class="board-ad-label">${L("Anzeige", "Ad")}</span>
       <ins class="adsbygoogle" style="display:block" data-ad-client="${esc(client)}" data-ad-slot="${esc(slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;
   }
   function pushAdsense(root) {
@@ -557,15 +559,16 @@
     const target = internal ? url : httpsUrl(url)?.href;
     if (!target) return "";
     const image = typeof ad.image === "string" && /^\/ads\/[a-z\d_-]+\.(?:png|webp|jpe?g|avif)$/i.test(ad.image) ? ad.image : "";
-    const label = internal ? "Eigenwerbung" : "Werbung";
+    const copy = uiLang === "en" && ad.en && typeof ad.en === "object" ? { ...ad, ...ad.en } : ad;
+    const label = internal ? L("Eigenwerbung", "House ad") : L("Werbung", "Ad");
     return `<div class="side-ad">
       <span class="board-ad-label">${label}</span>
       <a class="side-ad-card" ${internal ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
         ${image ? `<img class="side-ad-image" src="${esc(image)}" alt="" width="300" height="600" loading="lazy">` :
           internal ? '<img class="side-ad-logo" src="/favicon.svg" alt="" width="38" height="38">' : ""}
-        <strong>${esc(ad.headline.trim().slice(0, 70))}</strong>
-        ${typeof ad.description === "string" && ad.description.trim() ? `<p>${esc(ad.description.trim().slice(0, 120))}</p>` : ""}
-        <span class="side-ad-action">${esc(typeof ad.action === "string" && ad.action.trim() ? ad.action.trim().slice(0, 26) : "Ansehen")} <span aria-hidden="true">→</span></span>
+        <strong>${esc(String(copy.headline).trim().slice(0, 70))}</strong>
+        ${typeof copy.description === "string" && copy.description.trim() ? `<p>${esc(copy.description.trim().slice(0, 120))}</p>` : ""}
+        <span class="side-ad-action">${esc(typeof copy.action === "string" && copy.action.trim() ? copy.action.trim().slice(0, 26) : L("Ansehen", "View"))} <span aria-hidden="true">→</span></span>
       </a>
     </div>`;
   }
@@ -647,7 +650,7 @@
           <span class="count">${group.games.length}</span>
           <span class="chev">${open ? "–" : "+"}</span>
         </button>
-        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">${group.info?.kind === "cup" ? "Pokal" : "Tabelle"}</a>` : ""}
+        ${leagueId(group.key) ? `<a class="league-table-link" data-route href="${esc(routePath("tabelle", { liga: group.key }))}">${group.info?.kind === "cup" ? L("Pokal", "Cup") : L("Tabelle", "Table")}</a>` : ""}
         </div>
         ${open ? group.games.map(match => fixture(match)).join("") : ""}
       </section>`;
@@ -794,18 +797,18 @@
     return rankStyles.find(([pattern]) => pattern.test(description))?.slice(1);
   }
   function tableHtml(groups, competition = state.match?.competition, clubId) {
-    if (!groups.length) return '<p class="empty">Für diese Auswahl ist keine Tabelle verfügbar.</p>';
+    if (!groups.length) return `<p class="empty">${L("Für diese Auswahl ist keine Tabelle verfügbar.", "No table is available for this selection.")}</p>`;
     return groups.map((rows) => {
       const markers = rows.map(row => rankMarker(row, rows, competition));
       const legend = [...new Map(markers.filter(Boolean).map(([style, label]) => [label, style]))];
       return `
-      <h2>${esc(rows[0]?.group || "Tabelle")}</h2>
+      <h2>${esc(rows[0]?.group || L("Tabelle", "Table"))}</h2>
       <div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Verein</th><th>Sp</th><th class="hide-sm">S</th><th class="hide-sm">U</th><th class="hide-sm">N</th><th>Diff</th><th>Pkt</th><th>Form</th></tr></thead>
+        <thead><tr><th>#</th><th>${L("Verein", "Club")}</th><th>${L("Sp", "P")}</th><th class="hide-sm">${L("S", "W")}</th><th class="hide-sm">${L("U", "D")}</th><th class="hide-sm">${L("N", "L")}</th><th>${L("Diff", "GD")}</th><th>${L("Pkt", "Pts")}</th><th>${L("Form", "Form")}</th></tr></thead>
         <tbody>${rows.map((row, index) => {
           const marker = markers[index];
           return `<tr class="${(clubId && providerId(row.id) === clubId) || sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
-          <td class="table-rank" ${marker ? `title="${marker[1]}" aria-label="Platz ${esc(row.rank)}, ${marker[1]}"` : ""}>
+          <td class="table-rank" ${marker ? `title="${marker[1]}" aria-label="${L("Platz", "Place")} ${esc(row.rank)}, ${marker[1]}"` : ""}>
             <span class="rank-pill${marker ? " rank-" + marker[0] : ""}">${esc(row.rank)}</span></td>
           <td><span class="team-cell">${crest(row.logo, row.name)}${clubLink(row.id, row.name)}</span></td>
           <td>${esc(row.played ?? "–")}</td>
@@ -831,18 +834,19 @@
     const player = nameOf(event.player);
     const other = nameOf(event.assist);
     if (type === "goal") {
-      const kind = /own/i.test(detail) ? "Eigentor" : /miss/i.test(detail) ? "Verschossen" : /penalty/i.test(detail) ? "Elfmeter" : "Tor";
-      return `<span class="badge goal">${esc(kind)}</span>${esc(player)}${other && kind === "Tor" ? `<small>Vorlage ${esc(other)}</small>` : ""}`;
+      const goalKind = /own/i.test(detail) ? "own" : /miss/i.test(detail) ? "miss" : /penalty/i.test(detail) ? "penalty" : "goal";
+      const kind = { own: L("Eigentor", "Own goal"), miss: L("Verschossen", "Missed"), penalty: L("Elfmeter", "Penalty"), goal: L("Tor", "Goal") }[goalKind];
+      return `<span class="badge goal">${esc(kind)}</span>${esc(player)}${other && goalKind === "goal" ? `<small>${L("Vorlage", "Assist")} ${esc(other)}</small>` : ""}`;
     }
     if (type === "card") {
       const red = /red/i.test(detail);
-      return `<span class="badge ${red ? "red" : "yellow"}">${red ? "Rot" : "Gelb"}</span>${esc(player)}`;
+      return `<span class="badge ${red ? "red" : "yellow"}">${red ? L("Rot", "Red") : L("Gelb", "Yellow")}</span>${esc(player)}`;
     }
     if (type.includes("subst")) {
-      return `<span class="badge sub">Wechsel</span>${esc(player)}${other ? `<small>für ${esc(other)}</small>` : ""}`;
+      return `<span class="badge sub">${L("Wechsel", "Sub")}</span>${esc(player)}${other ? `<small>${L("für", "for")} ${esc(other)}</small>` : ""}`;
     }
     if (type === "var") return `<span class="badge sub">VAR</span>${esc(detail || player)}`;
-    return `${esc(detail || event.type || "Ereignis")}${player ? " · " + esc(player) : ""}`;
+    return `${esc(detail || event.type || L("Ereignis", "Event"))}${player ? " · " + esc(player) : ""}`;
   }
   function sideOf(event, match) {
     const team = String(event.team || "").toLowerCase();
@@ -852,7 +856,7 @@
     return "home";
   }
   function eventsHtml(events, match) {
-    if (!events.length) return '<p class="empty">Noch kein Spielverlauf.</p>';
+    if (!events.length) return `<p class="empty">${L("Noch kein Spielverlauf.", "No events yet.")}</p>`;
     const ordered = [...events].sort((a, b) => (a.minute || 0) - (b.minute || 0) || (a.added || 0) - (b.added || 0));
     return ordered.map((event) => {
       const body = `<div class="event-body">${eventBody(event)}<small>${esc(event.team || "")}</small></div>`;
@@ -885,9 +889,9 @@
       `${crest(httpsUrl(player.photo)?.href, player.name)}<span>${esc(player.number ?? "")} ${esc(nameOf(player))}${player.captain ? " (C)" : ""}</span>`)).join("")}</div>` : "";
     const coach = nameOf(team.coach);
     return `<div class="pitch-wrap"><h2>${esc(team.team)}${team.formation ? ` <small>${esc(team.formation)}</small>` : ""}</h2>
-      ${coach ? `<div class="coach-card">${crest(httpsUrl(team.coachPhoto || team.coach?.photo)?.href, coach)}<span><small>Trainer</small><strong>${esc(coach)}</strong></span></div>` : ""}
-      <div class="lineup-starters">${pitch || list("Startelf", starters) || '<p class="empty">Keine Startelf verfügbar.</p>'}</div>
-      <div class="lineup-reserves">${list("Bank", team.substitutes)}</div></div>`;
+      ${coach ? `<div class="coach-card">${crest(httpsUrl(team.coachPhoto || team.coach?.photo)?.href, coach)}<span><small>${L("Trainer", "Coach")}</small><strong>${esc(coach)}</strong></span></div>` : ""}
+      <div class="lineup-starters">${pitch || list(L("Startelf", "Starting XI"), starters) || `<p class="empty">${L("Keine Startelf verfügbar.", "No starting XI available.")}</p>`}</div>
+      <div class="lineup-reserves">${list(L("Bank", "Bench"), team.substitutes)}</div></div>`;
   }
   function playerEntry(player, className, markup) {
     const id = providerId(player.id);
@@ -895,7 +899,7 @@
     return `<a class="${className}" data-route href="${esc(routePath("spieler", { id: "api-football:" + id }))}">${markup}</a>`;
   }
   function lineupsHtml(lineups) {
-    if (!lineups.length) return '<p class="empty">Keine Aufstellung.</p>';
+    if (!lineups.length) return `<p class="empty">${L("Keine Aufstellung.", "No lineup.")}</p>`;
     return `<div class="pitches">${lineups.map(pitchHtml).join("")}</div>`;
   }
   function statValue(metrics, name) {
@@ -1008,7 +1012,7 @@
     const competition = leagueId(match.competition);
     const back = state.lastList || routePath("spiele", { datum: String(match.kickoff ?? "").slice(0, 10) });
     view.innerHTML = `
-      <a class="back" data-route href="${esc(back)}">Zurück</a>
+      <a class="back" data-route href="${esc(back)}">${L("Zurück", "Back")}</a>
       <p class="muted">${competition ? `<a data-route href="${routePath("tabelle", { liga: competition })}">${esc(leagueName(match))}</a>` : esc(leagueName(match))}${match.competitionInfo?.country ? " · " + esc(countryLabel(match.competitionInfo.country)) : ""}</p>
       <section class="scoreboard">
         <div class="club">${crest(match.homeLogo, match.home)}${clubLink(match.homeId, match.home)}</div>
@@ -1044,7 +1048,7 @@
     state.panel = matchPanels.some(([name]) => name === panel) ? panel : "verlauf";
     state.error = "";
     const back = state.lastList || routePath("spiele", { datum: date && dayKey(date) });
-    view.innerHTML = `<a class="back" href="${esc(back)}" data-route>Zurück</a><p class="empty" role="status">Spiel wird geladen.</p>`;
+    view.innerHTML = `<a class="back" href="${esc(back)}" data-route>${L("Zurück", "Back")}</a><p class="empty" role="status">${L("Spiel wird geladen.", "Loading match.")}</p>`;
     const requested = providerId(id);
     if (!requested) return showRouteMessage("Spiel", "Dieser Link enthält keine gültige Spiel-ID.");
     const selected = date || new Date();
@@ -1719,13 +1723,13 @@
       const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
       view.innerHTML = `<section class="page-section league-page${panel === "playoffs" ? " playoff-page" : ""}"><header class="entity-header">
         ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
-        <div><h1>${esc(title)}</h1><p class="muted">${entry?.country ? esc(countryLabel(entry.country)) + " · " : ""}Wettbewerbs-ID ${esc(id.split("-").pop())}</p></div>
-        <label>Saison <select id="table-season" data-competition="${id}" data-view="${panel}">
+        <div><h1>${esc(title)}</h1><p class="muted">${entry?.country ? esc(countryLabel(entry.country)) + " · " : ""}${L("Wettbewerbs-ID", "Competition ID")} ${esc(id.split("-").pop())}</p></div>
+        <label>${L("Saison", "Season")} <select id="table-season" data-competition="${id}" data-view="${panel}">
           ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
         </select></label>
       </header>
       ${!cup || playoffs.length || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
-        ${!cup ? panelLink("tabelle", "Tabelle") : ""}${panelLink("spiele", "Spiele")}
+        ${!cup ? panelLink("tabelle", L("Tabelle", "Table")) : ""}${panelLink("spiele", L("Spiele", "Matches"))}
         ${playoffs.length || panel === "playoffs" ? panelLink("playoffs", bracketLabel) : ""}</div>` : ""}
       ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs, id, cup) : '<div id="competition-matchdays"></div>'}</section>`;
       if (panel === "spiele") {
@@ -1750,17 +1754,17 @@
     const revision = ++viewRevision;
     const query = value.trim().slice(0, 80);
     if (query.length < 2) {
-      view.innerHTML = '<section class="page-section"><h1>Fußballsuche</h1><p>Gib oben mindestens zwei Zeichen für einen Verein, einen Spieler oder eine Liga ein.</p></section>';
+      view.innerHTML = `<section class="page-section"><h1>${L("Fußballsuche", "Football search")}</h1><p>${L("Gib oben mindestens zwei Zeichen für einen Verein, einen Spieler oder eine Liga ein.", "Type at least two characters above for a club, a player or a league.")}</p></section>`;
       document.querySelector("#global-search input")?.focus({ preventScroll: true });
       return;
     }
-    const title = `<h1>Fußballsuche</h1><p class="muted">Ergebnisse für „${esc(query)}“</p>`;
-    view.innerHTML = `<section class="page-section">${title}<p role="status">Suche läuft.</p></section>`;
+    const title = `<h1>${L("Fußballsuche", "Football search")}</h1><p class="muted">${L("Ergebnisse für", "Results for")} „${esc(query)}“</p>`;
+    view.innerHTML = `<section class="page-section">${title}<p role="status">${L("Suche läuft.", "Searching.")}</p></section>`;
     try {
       const { data } = await call("/v1/live/search?type=all&query=" + encodeURIComponent(query), {}, null);
       if (!activeView(revision)) return;
       const results = Array.isArray(data) ? data : [];
-      const groups = [["team", "Vereine und Nationalteams", "verein"], ["player", "Spieler", "spieler"], ["league", "Wettbewerbe", "tabelle"]];
+      const groups = [["team", L("Vereine und Nationalteams", "Clubs and national teams"), "verein"], ["player", L("Spieler", "Players"), "spieler"], ["league", L("Wettbewerbe", "Competitions"), "tabelle"]];
       const content = groups.map(([kind, label, tab]) => {
         const rows = results.filter(entry => entry.kind === kind).flatMap(entry => {
           const id = kind === "league" ? leagueId(entry.competition) : providerId(entry.id);
@@ -1772,14 +1776,14 @@
         });
         return rows.length ? `<section class="result-group"><h2>${label}</h2>${rows.join("")}</section>` : "";
       }).join("");
-      view.innerHTML = `<section class="page-section">${title}${content || '<p>Keine Vereine, Spieler oder Wettbewerbe gefunden.</p>'}</section>`;
+      view.innerHTML = `<section class="page-section">${title}${content || `<p>${L("Keine Vereine, Spieler oder Wettbewerbe gefunden.", "No clubs, players or competitions found.")}</p>`}</section>`;
     } catch (error) {
       if (activeView(revision)) view.innerHTML = `<section class="page-section">${title}<p role="alert" class="banner">${esc(error.message)}</p></section>`;
     }
   }
 
-  const clubPanels = [["uebersicht", "Übersicht"], ["spiele", "Spiele"], ["kader", "Kader"], ["tabelle", "Tabelle"]];
-  const clubPositions = [["goalkeeper", "Tor"], ["defender", "Abwehr"], ["midfielder", "Mittelfeld"], ["attacker", "Angriff"]];
+  const clubPanels = [["uebersicht", L("Übersicht", "Overview")], ["spiele", L("Spiele", "Matches")], ["kader", L("Kader", "Squad")], ["tabelle", L("Tabelle", "Table")]];
+  const clubPositions = [["goalkeeper", L("Tor", "Goalkeeper")], ["defender", L("Abwehr", "Defence")], ["midfielder", L("Mittelfeld", "Midfield")], ["attacker", L("Angriff", "Attack")]];
 
   async function clubCompetitions(club, id) {
     const previousId = leagueId(club.currentSeason?.competition);
@@ -1826,10 +1830,10 @@
   }
   function clubRoster(players) {
     const groups = new Map(clubPositions.map(([, label]) => [label, []]));
-    groups.set("Weitere Spieler", []);
+    groups.set(L("Weitere Spieler", "Other players"), []);
     for (const player of players) {
       const position = String(player.position || "").toLowerCase();
-      const label = clubPositions.find(([key]) => key === position)?.[1] || (position === "forward" ? "Angriff" : "Weitere Spieler");
+      const label = clubPositions.find(([key]) => key === position)?.[1] || (position === "forward" ? L("Angriff", "Attack") : L("Weitere Spieler", "Other players"));
       groups.get(label).push(player);
     }
     return `<div class="club-roster">${[...groups].filter(([, team]) => team.length).map(([label, team]) =>
@@ -1837,29 +1841,65 @@
         ${crest(httpsUrl(player.image)?.href, player.name)}<span><strong>${esc(player.name)}</strong></span>
         ${player.number != null ? `<small class="squad-number">${esc(player.number)}</small>` : ""}`)).join("")}</section>`).join("")}</div>`;
   }
+  function clubKey(name) {
+    return String(name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+      .replace(/^(?:as|ac|fc|cf|sc|ssc|afc|rc|rcd|cd|ud|ss|ca|se)\s+/, "")
+      .replace(/[^a-z0-9]+/g, "");
+  }
+  function tidyCareer(history) {
+    const rows = (Array.isArray(history) ? history : []).filter(team => team?.name);
+    const logos = new Map();
+    for (const team of rows) {
+      const key = clubKey(team.name);
+      if (key && httpsUrl(team.image)?.href && !logos.has(key)) logos.set(key, { image: team.image, id: team.id, name: team.name });
+    }
+    const merged = new Map();
+    for (const team of rows) {
+      const known = logos.get(clubKey(team.name));
+      const image = httpsUrl(team.image)?.href ? team.image : known?.image;
+      const id = team.id || known?.id;
+      const name = image && known && !httpsUrl(team.image)?.href ? known.name : team.name;
+      const start = team.start?.slice(0, 4) || "";
+      const end = team.end?.slice(0, 4) || start;
+      const key = clubKey(name) + "|" + start + "|" + end;
+      const next = { ...team, name, image, id };
+      const existing = merged.get(key);
+      if (!existing || (!httpsUrl(existing.image)?.href && httpsUrl(image)?.href)) merged.set(key, next);
+    }
+    const list = [...merged.values()];
+    const year = (value) => Number(String(value || "").slice(0, 4)) || 0;
+    return list.filter(team => {
+      const start = year(team.start);
+      const end = year(team.end) || start;
+      if (!start) return true;
+      return !list.some(other => other !== team && clubKey(other.name) === clubKey(team.name) &&
+        year(other.start) <= start && (year(other.end) || year(other.start)) >= end &&
+        ((year(other.end) || year(other.start)) - year(other.start)) > (end - start));
+    });
+  }
   function playerProfile(player) {
     const position = clubPositions.find(([key]) => key === String(player.position).toLowerCase())?.[1] || player.position;
     const teams = Array.isArray(player.clubs) ? player.clubs : [];
     const nationalTeams = Array.isArray(player.nationalTeams) ? player.nationalTeams : [];
-    const career = (Array.isArray(player.history) ? player.history : []).filter(team => team.name);
+    const career = tidyCareer(player.history);
     const stats = player.statistics || {};
-    const totals = [["matches_played", "Spiele"], ["goals_scored", "Tore"], ["assists", "Vorlagen"],
-      ["shots_total", "Schüsse"], ["shots_on_target", "Schüsse aufs Tor"], ["yellow_cards", "Gelbe Karten"], ["red_cards", "Rote Karten"]];
+    const totals = [["matches_played", L("Spiele", "Matches")], ["goals_scored", L("Tore", "Goals")], ["assists", L("Vorlagen", "Assists")],
+      ["shots_total", L("Schüsse", "Shots")], ["shots_on_target", L("Schüsse aufs Tor", "Shots on target")], ["yellow_cards", L("Gelbe Karten", "Yellow cards")], ["red_cards", L("Rote Karten", "Red cards")]];
     const seasonValues = totals.filter(([key]) => Number.isFinite(stats[key]));
     const divisor = settings.statisticMode === "per-90" ? stats.minutes_played / 90 :
       settings.statisticMode === "per-game" ? stats.matches_played : 1;
     const showRates = Number.isFinite(divisor) && divisor > 0;
     const mode = settingChoices.statisticMode.find(([key]) => key === settings.statisticMode)?.[1];
     const statsRow = seasonValues.filter(([key]) => key !== "matches_played" || settings.statisticMode === "total")
-      .map(([key, name]) => `<div><dt>${name}</dt><dd>${(stats[key] / divisor).toLocaleString("de-DE", { maximumFractionDigits: Number(settings.statisticPrecision) })}</dd></div>`).join("");
+      .map(([key, name]) => `<div><dt>${name}</dt><dd>${(stats[key] / divisor).toLocaleString(uiLocale, { maximumFractionDigits: Number(settings.statisticPrecision) })}</dd></div>`).join("");
     const clubList = (label, clubs) => clubs.length ? `<section class="result-group"><h2>${label}</h2>${clubs.map(club => {
       const period = [club.start?.slice(0, 4), club.end?.slice(0, 4)].filter(Boolean).join(" – ");
       return `<div class="result-row">${crest(httpsUrl(club.image)?.href, club.name)}<span>${clubLink(club.id, club.name)}${period ? `<small>${esc(period)}</small>` : ""}</span></div>`;
     }).join("")}</section>` : "";
     return `${position ? `<p>${esc(position)}</p>` : ""}
-      ${clubList("Aktueller Verein", teams)}${clubList("Nationalmannschaft", nationalTeams)}${clubList("Karriere", career)}
-      ${seasonValues.length ? `<section class="sheet"><h2>Saisonwerte · ${mode}</h2>
-        ${showRates ? `<dl class="season-stats">${statsRow}</dl>` : '<p class="muted">Für diese Berechnung fehlen Einsatzdaten.</p>'}
+      ${clubList(L("Aktueller Verein", "Current club"), teams)}${clubList(L("Nationalmannschaft", "National team"), nationalTeams)}${clubList(L("Karriere", "Career"), career)}
+      ${seasonValues.length ? `<section class="sheet"><h2>${L("Saisonwerte", "Season figures")} · ${mode}</h2>
+        ${showRates ? `<dl class="season-stats">${statsRow}</dl>` : `<p class="muted">${L("Für diese Berechnung fehlen Einsatzdaten.", "Appearance data is missing for this calculation.")}</p>`}
       </section>` : ""}`;
   }
   let clubScheduleView;
@@ -1928,17 +1968,17 @@
         return;
       }
       if (!competitions.length) { slot.innerHTML = ""; return; }
-      slot.innerHTML = `<section class="result-group"><h2>Wettbewerbe</h2>${competitions.map(entry => `
+      slot.innerHTML = `<section class="result-group"><h2>${L("Wettbewerbe", "Competitions")}</h2>${competitions.map(entry => `
         <a class="result-row" data-route href="${routePath("tabelle", { liga: entry.id, saison: entry.year, ansicht: entry.groups.length ? "" : "spiele" })}">
           ${entry.image ? crest(httpsUrl(entry.image)?.href, entry.name) : ""}
-          <span><strong>${esc(entry.name || "Wettbewerb " + entry.id.split("-").pop())}</strong><small>${entry.groups.length ? "Tabelle" : "Spiele"} · ${entry.year}</small></span>
+          <span><strong>${esc(entry.name || L("Wettbewerb", "Competition") + " " + entry.id.split("-").pop())}</strong><small>${entry.groups.length ? L("Tabelle", "Table") : L("Spiele", "Matches")} · ${entry.year}</small></span>
         </a>`).join("")}</section><div id="club-coach"></div><div id="club-form"></div>`;
       const lastGames = (await clubSchedules()).flatMap(({ matches }) => matches).filter(match => finishedMatches.has(match.status))
         .sort((a, b) => Date.parse(b.kickoff) - Date.parse(a.kickoff)).slice(0, 5);
       if (!activeView(revision) || !lastGames.length) return;
       slot.querySelector("#club-form").innerHTML = `<section class="sheet season-fixtures">
-        <h2>Letzte Spiele</h2>${lastGames.map(match => fixture(match, true)).join("")}
-        <p><a class="source-link" data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: "spiele" })}">Alle Spiele</a></p>
+        <h2>${L("Letzte Spiele", "Recent matches")}</h2>${lastGames.map(match => fixture(match, true)).join("")}
+        <p><a class="source-link" data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: "spiele" })}">${L("Alle Spiele", "All matches")}</a></p>
       </section>`;
       const recent = lastGames[0];
       const { data } = await call("/v1/live/matches/" + providerId(recent.id) + "/details", {}, null);
@@ -1946,7 +1986,7 @@
       const lineup = data?.lineups?.find(team => providerId(team.teamId) === id);
       const coach = nameOf(lineup?.coach);
       if (coach) slot.querySelector("#club-coach").innerHTML = `<div class="coach-card">${crest(httpsUrl(lineup.coachPhoto)?.href, coach)}
-        <span><small>Trainer beim letzten erfassten Spiel</small><strong>${esc(coach)}</strong></span></div>`;
+        <span><small>${L("Trainer beim letzten erfassten Spiel", "Coach at the last recorded match")}</small><strong>${esc(coach)}</strong></span></div>`;
     } catch (error) {
       if (activeView(revision) && !slot.querySelector(".result-group")) slot.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`;
     }
@@ -1956,12 +1996,12 @@
     const revision = ++viewRevision;
     const id = providerId(value);
     const isClub = tab === "verein";
-    const label = isClub ? "Verein" : "Spieler";
+    const label = isClub ? L("Verein", "Club") : L("Spieler", "Player");
     if (!id) return showRouteMessage(label, "Dieser Link enthält keine gültige ID.", routePath("suche"));
     if (isClub && requestedPanel === "spiele" && clubScheduleView?.id === id && clubScheduleView.slot.isConnected) {
       return renderClubSchedule(clubScheduleView, selectedLeague, phaseKey, roundKey);
     }
-    view.innerHTML = `<section class="page-section"><h1>${label}</h1><p role="status">Profil wird geladen.</p></section>`;
+    view.innerHTML = `<section class="page-section"><h1>${label}</h1><p role="status">${L("Profil wird geladen.", "Loading profile.")}</p></section>`;
     try {
       const { data } = await call("/v1/live/sportradar/profiles/" + (isClub ? "club/" : "player/") + id, {}, null);
       if (!activeView(revision)) return;
@@ -1973,18 +2013,18 @@
         const players = Array.isArray(data.players) ? data.players : [];
         content = `<div class="panels" aria-label="Vereinsprofil">${clubPanels.map(([key, title]) =>
           `<a data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: key === "uebersicht" ? "" : key })}" ${panel === key ? 'aria-current="page"' : ""}>${title}</a>`).join("")}</div>
-          ${panel === "uebersicht" && data.stadium ? `<section class="sheet club-stadium"><h2>Stadion</h2><strong>${esc(data.stadium)}</strong>
-            ${data.capacity ? `<p class="muted">${esc(Number(data.capacity).toLocaleString("de-DE"))} Plätze</p>` : ""}</section>` : ""}
-          ${panel === "kader" ? players.length ? clubRoster(players) : '<p class="empty">Für diesen Verein ist kein Kader verfügbar.</p>' :
-            '<div id="club-panel"><p class="empty" role="status">Vereinsdaten werden geladen.</p></div>'}`;
+          ${panel === "uebersicht" && data.stadium ? `<section class="sheet club-stadium"><h2>${L("Stadion", "Stadium")}</h2><strong>${esc(data.stadium)}</strong>
+            ${data.capacity ? `<p class="muted">${esc(Number(data.capacity).toLocaleString(uiLocale))} ${L("Plätze", "seats")}</p>` : ""}</section>` : ""}
+          ${panel === "kader" ? players.length ? clubRoster(players) : `<p class="empty">${L("Für diesen Verein ist kein Kader verfügbar.", "No squad is available for this club.")}</p>` :
+            `<div id="club-panel"><p class="empty" role="status">${L("Vereinsdaten werden geladen.", "Loading club data.")}</p></div>`}`;
       } else {
         content = playerProfile(data);
       }
       const favorited = favoriteTeams().includes(id);
       view.innerHTML = `<section class="page-section">
         <header class="entity-header">${crest(httpsUrl(data.image)?.href, data.name)}
-          <div><h1>${esc(data.name)}</h1><p class="muted">${[data.country && countryLabel(data.country), label + "-ID " + id].filter(Boolean).map(esc).join(" · ")}</p></div>
-          ${isClub && state.session?.token ? `<button class="favorite-button" type="button" data-favorite-team="${id}" aria-pressed="${favorited}">${favorited ? "★ Favorit entfernen" : "☆ Als Favorit speichern"}</button>` : ""}
+          <div><h1>${esc(data.name)}</h1><p class="muted">${[data.country && countryLabel(data.country), label + " ID " + id].filter(Boolean).map(esc).join(" · ")}</p></div>
+          ${isClub && state.session?.token ? `<button class="favorite-button" type="button" data-favorite-team="${id}" aria-pressed="${favorited}">${favorited ? L("★ Favorit entfernen", "★ Remove favorite") : L("☆ Als Favorit speichern", "☆ Save as favorite")}</button>` : ""}
         </header>
         <p id="favorite-status" role="status"></p>${content}
       </section>`;
@@ -2017,9 +2057,9 @@
       }
       if (activeView(revision)) {
         button.setAttribute("aria-pressed", String(selected));
-        button.textContent = selected ? "★ Favorit entfernen" : "☆ Als Favorit speichern";
+        button.textContent = selected ? L("★ Favorit entfernen", "★ Remove favorite") : L("☆ Als Favorit speichern", "☆ Save as favorite");
         const status = document.querySelector("#favorite-status");
-        if (status) status.textContent = selected ? "Die Mannschaft erscheint jetzt unter Home." : "Die Mannschaft wurde aus Home entfernt.";
+        if (status) status.textContent = selected ? L("Die Mannschaft erscheint jetzt unter Home.", "The team now appears on Home.") : L("Die Mannschaft wurde aus Home entfernt.", "The team was removed from Home.");
       } else if (state.tab === "home") void showHome();
     } catch (error) {
       const status = activeView(revision) && document.querySelector("#favorite-status");

@@ -12,12 +12,21 @@
     "headline": "Goalavo News",
     "description": "Lies Fußball-News und Transfermeldungen zu deinen Vereinen.",
     "url": "/news/",
-    "action": "News lesen"
+    "action": "News lesen",
+    "en": {
+      "description": "Read football news and transfer reports about your clubs.",
+      "action": "Read news"
+    }
   },
   "right": {
     "headline": "Deine Mannschaften",
     "description": "Speichere deine Favoriten und finde ihre Spiele gesammelt unter Home.",
     "url": "/home/",
-    "action": "Home öffnen"
+    "action": "Home öffnen",
+    "en": {
+      "headline": "Your teams",
+      "description": "Save your favorites and find their matches together on Home.",
+      "action": "Open Home"
+    }
   }
 }
