@@ -394,10 +394,11 @@
     document.querySelector("#settings")?.setAttribute("aria-label", L("Einstellungen", "Settings"));
     document.querySelector("#settings")?.setAttribute("title", L("Einstellungen", "Settings"));
     tabBar?.setAttribute("aria-label", L("Bereiche", "Sections"));
-    document.querySelectorAll("[data-ui-lang]").forEach((button) => {
-      button.setAttribute("aria-pressed", button.getAttribute("data-ui-lang") === uiLang ? "true" : "false");
-    });
-    document.querySelector(".lang-switch")?.setAttribute("aria-label", L("Sprache", "Language"));
+    const headerLanguage = document.querySelector("#header-language");
+    if (headerLanguage) {
+      headerLanguage.value = uiLang;
+      headerLanguage.setAttribute("aria-label", L("Sprache", "Language"));
+    }
     const legal = uiLang === "en"
       ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
       : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
@@ -2401,15 +2402,6 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
-    const langButton = target.closest("[data-ui-lang]");
-    if (langButton) {
-      const next = langButton.getAttribute("data-ui-lang") === "en" ? "en" : "de";
-      if (next !== uiLang) {
-        try { localStorage.setItem("goalavo-ui", next); } catch {}
-        location.reload();
-      }
-      return;
-    }
     if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
     const link = target.closest("a[data-route]");
     if (link && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
@@ -2521,7 +2513,7 @@
       return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
     }
     const setting = event.target.dataset?.setting;
-    if (event.target.id === "ui-language" || event.target.dataset?.uiLang) {
+    if (event.target.id === "ui-language" || event.target.id === "header-language") {
       const next = (event.target.dataset?.uiLang || event.target.value) === "en" ? "en" : "de";
       if (next === uiLang) return;
       try { localStorage.setItem("goalavo-ui", next); } catch {}

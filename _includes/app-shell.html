@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=20261210d">
+  <link rel="stylesheet" href="/styles.css?v=20261210e">
 </head>
 <body class="goalavo">
   <header class="top">
@@ -28,10 +28,13 @@
         </button>
       </form>
       <div class="top-actions">
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button type="button" data-ui-lang="de">DE</button>
-          <button type="button" data-ui-lang="en">EN</button>
-        </div>
+        <label class="lang-switch">
+          <span class="visually-hidden">Language</span>
+          <select id="header-language" aria-label="Language">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         <a href="/tarife/" data-route class="credit-link" id="credits">Credits</a>
         <a href="/profil/" data-route id="account" class="header-icon" aria-label="Mein Profil" title="Mein Profil">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>
@@ -50,6 +53,6 @@
   <footer>
     <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a></p>
   </footer>
-  <script src="/app.js?v=20261210d"></script>
+  <script src="/app.js?v=20261210e"></script>
 </body>
 </html>
