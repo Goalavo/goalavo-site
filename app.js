@@ -2200,6 +2200,27 @@
     }
   }
 
+  function rememberView(tab) {
+    const pages = new Set(["home", "spiele", "live", "news", "ai", "tarife", "profil", "suche", "spiel", "tabelle", "verein", "spieler", "admin", "einstellungen"]);
+    if (!pages.has(tab)) return;
+    const url = (API || "https://goalavo-api.onrender.com") + "/v1/account/site-view";
+    const body = JSON.stringify({ page: tab });
+    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+  }
+  function adminCards(items) {
+    return `<div class="admin-grid">${items.map(([label, value]) => `<div><small>${label}</small><strong>${esc(value)}</strong></div>`).join("")}</div>`;
+  }
+  function adminTable(headers, rows, empty) {
+    if (!rows.length) return `<p class="muted">${empty}</p>`;
+    return `<div class="admin-scroll"><table class="admin-table"><thead><tr>${headers.map((header) => `<th>${header}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  function adminWhen(value) {
+    if (!value) return "–";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "–";
+    return date.toLocaleString(uiLang === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
   async function showAdmin() {
     const revision = ++viewRevision;
     state.match = null;
@@ -2207,10 +2228,11 @@
     drawChrome();
     view.innerHTML = `<article class="article"><h1>Admin</h1><p class="muted">${L("Daten werden geladen.", "Loading.")}</p></article>`;
     const today = dayKey(new Date());
-    const [health, matches, news] = await Promise.all([
+    const [health, matches, news, deskResult] = await Promise.all([
       fetch((API || "https://goalavo-api.onrender.com") + "/health").then((response) => response.ok).catch(() => false),
       call("/v1/live/matches?date=" + today + "&catalog=with-cups", {}, null).then((result) => result.data || []).catch(() => null),
       call("/v1/news?language=" + (uiLang === "en" ? "en" : "de"), {}, null).then((result) => result.data || []).catch(() => null),
+      call("/v1/account/admin", {}, state.session?.token).then((result) => ({ ok: true, result })).catch((error) => ({ ok: false, error })),
     ]);
     if (!activeView(revision) || !isAdmin()) return;
     const games = Array.isArray(matches) ? matches : [];
@@ -2220,24 +2242,126 @@
     const credits = state.overview?.credits;
     const profile = state.session?.profile || {};
     const leagues = groupsOf(games).slice(0, 12);
-    view.innerHTML = `<article class="article">
-      <h1>Admin</h1>
-      <p class="muted">${esc(profile.email || ADMIN_EMAIL)}</p>
-      <div class="admin-grid">
-        <div><small>${L("Server", "Server")}</small><strong>${health ? L("erreichbar", "up") : L("nicht erreichbar", "down")}</strong></div>
-        <div><small>${L("Spiele heute", "Matches today")}</small><strong>${matches ? games.length : "–"}</strong></div>
-        <div><small>Live</small><strong>${matches ? live : "–"}</strong></div>
-        <div><small>${L("Beendet", "Finished")}</small><strong>${matches ? done : "–"}</strong></div>
-        <div><small>News</small><strong>${news ? stories.length : "–"}</strong></div>
-        <div><small>${L("Tarif", "Plan")}</small><strong>${esc(profile.plan || "free")}</strong></div>
-        <div><small>Credits</small><strong>${credits ? esc(credits.remaining) + " / " + esc(credits.monthly) : "–"}</strong></div>
-      </div>
-      <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
-      <h2>${L("Ligen heute", "Leagues today")}</h2>
-      ${leagues.length ? `<ul class="admin-list">${leagues.map((group) => `<li><span>${esc(group.name)}</span><b>${group.games.length}</b></li>`).join("")}</ul>` : `<p class="muted">${matches ? L("Heute liegen keine Spiele vor.", "No matches today.") : L("Die Spiele konnten nicht geladen werden.", "Matches could not be loaded.")}</p>`}
-      <h2>${L("Letzte Meldungen", "Latest stories")}</h2>
-      ${stories.length ? `<ul class="admin-list">${stories.slice(0, 8).map((story) => `<li><span>${esc(story.title || story.headline || L("Ohne Titel", "Untitled"))}</span></li>`).join("")}</ul>` : `<p class="muted">${news ? L("Keine Meldungen.", "No stories.") : L("Die News konnten nicht geladen werden.", "News could not be loaded.")}</p>`}
-    </article>`;
+    const desk = deskResult.ok ? deskResult.result : null;
+    const accounts = desk?.accounts || {};
+    const people = Array.isArray(desk?.people) ? desk.people : [];
+    const purchases = Array.isArray(desk?.purchases?.recent) ? desk.purchases.recent : [];
+    const pages = Array.isArray(desk?.traffic?.pages) ? desk.traffic.pages : [];
+    const spenders = Array.isArray(desk?.credits?.top) ? desk.credits.top : [];
+    const aiDays = Array.isArray(desk?.ai?.days) ? desk.ai.days : [];
+    view.innerHTML = `<section class="admin-desk">
+      <header class="admin-head">
+        <div>
+          <h1>Admin</h1>
+          <p class="muted">${esc(profile.email || ADMIN_EMAIL)}${desk?.generatedAt ? " · " + esc(adminWhen(desk.generatedAt)) : ""}</p>
+        </div>
+        <button class="primary" type="button" id="admin-refresh">${L("Aktualisieren", "Refresh")}</button>
+      </header>
+      ${deskResult.ok ? "" : `<p class="banner">${L("Die Kontenübersicht ist noch nicht live. Der Server muss einmal neu starten.", "The account overview is not live yet. The server still needs one restart.")}</p>`}
+      <section class="admin-section">
+        <h2>${L("Betrieb", "Service")}</h2>
+        ${adminCards([
+          [L("Server", "Server"), health ? L("erreichbar", "up") : L("nicht erreichbar", "down")],
+          [L("Spiele heute", "Matches today"), matches ? String(games.length) : "–"],
+          ["Live", matches ? String(live) : "–"],
+          [L("Beendet", "Finished"), matches ? String(done) : "–"],
+          ["News", news ? String(stories.length) : "–"],
+          [L("Dein Tarif", "Your plan"), profile.plan || "free"],
+          ["Credits", credits ? String(credits.remaining) + " / " + String(credits.monthly) : "–"],
+        ])}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Konten", "Accounts")}</h2>
+        ${desk ? adminCards([
+          [L("Gesamt", "Total"), String(accounts.total ?? 0)],
+          ["Free", String(accounts.free ?? 0)],
+          ["Pro", String(accounts.pro ?? 0)],
+          ["Elite", String(accounts.elite ?? 0)],
+          [L("E-Mail bestätigt", "Email confirmed"), String(accounts.verified ?? 0)],
+          [L("Mit Extra-Credits", "With extra credits"), String(accounts.withBonus ?? 0)],
+          [L("Sitzungen", "Sessions"), String(accounts.sessions ?? 0)],
+          [L("Aktiv in 7 Tagen", "Active in 7 days"), String(accounts.seen7d ?? 0)],
+          [L("Geräte", "Devices"), String(accounts.installs ?? 0)],
+          ["Push", String(accounts.pushDevices ?? 0)],
+          [L("Kommentarsperre", "Comment ban"), String(accounts.blocked ?? 0)],
+        ]) : `<p class="muted">${L("Noch keine Kontodaten.", "No account data yet.")}</p>`}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Käufe", "Purchases")}</h2>
+        <p class="admin-note">${L("Nur Käufe über Google Play. Ein Kauf über die Website ist auf diesem Server nicht angebunden.", "Google Play purchases only. A purchase on the website is not connected on this server.")}</p>
+        ${desk ? adminCards([
+          [L("Aktiv", "Active"), String(desk.purchases?.active ?? 0)],
+          [L("Widerrufen", "Revoked"), String(desk.purchases?.revoked ?? 0)],
+        ]) + adminTable(
+          [L("Wann", "When"), L("Konto", "Account"), L("Produkt", "Product"), L("Stand", "Status")],
+          purchases.map((item) => [esc(adminWhen(item.createdAt)), esc(item.email), esc(item.productId), item.revokedAt ? L("widerrufen", "revoked") : L("aktiv", "active")]),
+          L("Noch kein Kauf.", "No purchase yet."),
+        ) : ""}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Credits und KI", "Credits and AI")}</h2>
+        ${desk ? adminCards([
+          [L("Credits heute", "Credits today"), String(desk.credits?.today ?? 0)],
+          [L("7 Tage", "7 days"), String(desk.credits?.week ?? 0)],
+          [L("30 Tage", "30 days"), String(desk.credits?.month ?? 0)],
+          [L("KI-Fragen heute", "AI questions today"), String(desk.ai?.attemptsToday ?? 0)],
+        ]) + `<div class="admin-split">${adminTable(
+          [L("Konto", "Account"), "Credits"],
+          spenders.map((item) => [esc(item.email), esc(item.credits)]),
+          L("In 30 Tagen wurde noch nichts verbraucht.", "Nothing was spent in 30 days."),
+        )}${adminTable(
+          [L("Tag", "Day"), L("Fragen", "Questions")],
+          aiDays.map((item) => [esc(item.day), esc(item.attempts)]),
+          L("Noch keine KI-Frage.", "No AI question yet."),
+        )}</div>` : ""}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Besucher", "Visitors")}</h2>
+        <p class="admin-note">${L("Seitenaufrufe zählen ab jetzt. Ältere Besuche wurden nie gespeichert. Gesucht wird nicht mitgezählt, nur welche Seite geöffnet wurde.", "Page views count from now. Older visits were never stored. Searches are not stored, only which page was opened.")}</p>
+        ${desk ? adminCards([
+          [L("Heute", "Today"), String(desk.traffic?.today ?? 0)],
+          [L("7 Tage", "7 days"), String(desk.traffic?.week ?? 0)],
+          [L("30 Tage", "30 days"), String(desk.traffic?.month ?? 0)],
+        ]) + adminTable(
+          [L("Seite", "Page"), L("Aufrufe, 7 Tage", "Views, 7 days")],
+          pages.map((item) => [esc(item.page), esc(item.views)]),
+          L("Noch kein Aufruf.", "No view yet."),
+        ) : ""}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Moderation", "Moderation")}</h2>
+        ${desk ? adminCards([
+          [L("Kommentare", "Comments"), String(desk.community?.comments ?? 0)],
+          [L("Offen", "Waiting"), String(desk.community?.pending ?? 0)],
+          [L("Versteckt", "Hidden"), String(desk.community?.hidden ?? 0)],
+          [L("Meldungen", "Reports"), String(desk.community?.reports ?? 0)],
+        ]) : ""}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Nutzer", "Users")}</h2>
+        <p class="admin-note">${L("Zuletzt gesehen kommt aus der letzten Anmeldung. Ein eigenes Registrierdatum gibt es in der Datenbank nicht. Es werden höchstens 200 Konten gezeigt.", "Last seen comes from the latest sign-in. The database has no separate signup date. At most 200 accounts are shown.")}</p>
+        ${adminTable(
+          [L("Name", "Name"), L("E-Mail", "Email"), L("Tarif", "Plan"), L("Extra", "Extra"), L("30 Tage", "30 days"), L("Käufe", "Purchases"), L("Zuletzt", "Last seen"), L("Sprache", "Language")],
+          people.map((person) => [
+            esc(person.displayName || "–"),
+            esc(person.email),
+            esc(person.plan) + (person.verified ? "" : " · " + L("offen", "unconfirmed")),
+            esc(person.bonusCredits || 0),
+            esc(person.credits30d || 0),
+            esc(person.purchases || 0),
+            esc(adminWhen(person.lastSeen)),
+            esc(person.newsLanguage || "–") + (person.commentBlocked ? " · " + L("gesperrt", "banned") : ""),
+          ]),
+          L("Keine Konten.", "No accounts."),
+        )}
+      </section>
+      <section class="admin-section">
+        <h2>${L("Ligen heute", "Leagues today")}</h2>
+        ${leagues.length ? `<ul class="admin-list">${leagues.map((group) => `<li><span>${esc(group.name)}</span><b>${group.games.length}</b></li>`).join("")}</ul>` : `<p class="muted">${matches ? L("Heute liegen keine Spiele vor.", "No matches today.") : L("Die Spiele konnten nicht geladen werden.", "Matches could not be loaded.")}</p>`}
+        <h2>${L("Letzte Meldungen", "Latest stories")}</h2>
+        ${stories.length ? `<ul class="admin-list">${stories.slice(0, 8).map((story) => `<li><span>${esc(story.title || story.headline || L("Ohne Titel", "Untitled"))}</span></li>`).join("")}</ul>` : `<p class="muted">${news ? L("Keine Meldungen.", "No stories.") : L("Die News konnten nicht geladen werden.", "News could not be loaded.")}</p>`}
+      </section>
+    </section>`;
   }
 
   async function showAccount() {
@@ -2432,6 +2556,7 @@
     state.article = null;
     drawChrome();
     void renderSideAds();
+    rememberView(tab);
     if (tab === "home") return showHome();
     if (tab === "spiele" || tab === "live") {
       state.date = dateFromKey(query.get("datum")) || new Date();
