@@ -1288,5 +1288,20 @@ footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: 
 .goalavo .admin-table th, .goalavo .admin-table td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .goalavo:has(.admin-desk) .ad-rail { display: none !important; }
 .goalavo .admin-split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 28px; }
+.goalavo .admin-search { display: grid; gap: 6px; max-width: 360px; margin: 4px 0 12px; color: var(--muted); font-size: 13px; }
+.goalavo .admin-search input, .goalavo .admin-select, .goalavo .admin-mini input, .goalavo .admin-actions button, .goalavo .admin-mini button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.goalavo .admin-search input { min-height: 40px; padding: 0 12px; }
+.goalavo .admin-select { min-height: 36px; padding: 0 8px; }
+.goalavo .admin-mini { display: inline-flex; align-items: center; gap: 6px; }
+.goalavo .admin-mini b { min-width: 1.5ch; font-variant-numeric: tabular-nums; }
+.goalavo .admin-mini input { width: 64px; min-height: 36px; padding: 0 8px; }
+.goalavo .admin-mini button, .goalavo .admin-actions button { min-height: 36px; padding: 0 10px; cursor: pointer; }
+.goalavo .admin-flag { color: var(--loss); font-size: 12px; font-weight: 700; }
 @media (max-width: 800px) { .goalavo .admin-split { grid-template-columns: 1fr; } }
 .goalavo .article h2 { font-size: 18px; margin: 22px 0 8px; }
