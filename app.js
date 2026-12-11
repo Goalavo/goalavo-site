@@ -31,6 +31,8 @@
   if (!view || !tabBar) return;
   const adRails = [...document.querySelectorAll("[data-ad-rail]")];
   let sideAdsRequest;
+  let countryRequest;
+  let consentAdsBound = false;
 
   const host = location.hostname;
   const API = host === "goalavo.com" || host === "www.goalavo.com"
@@ -557,6 +559,29 @@
       catch { /* A second push on the same unit is ignored. */ }
     }
   }
+  function consentChoice() {
+    try { return localStorage.getItem("goalavo-consent") || ""; } catch { return ""; }
+  }
+  function visitorCountry() {
+    if (!countryRequest) {
+      countryRequest = fetch("https://get.geojs.io/v1/ip/country", { signal, cache: "no-store" })
+        .then((response) => response.ok ? response.text() : "")
+        .then((code) => String(code || "").trim().toUpperCase())
+        .then((code) => /^[A-Z]{2}$/.test(code) ? code : "")
+        .catch(() => "");
+    }
+    return countryRequest;
+  }
+  function packageAd(config, placement) {
+    const ad = config?.packages?.[placement];
+    return ad && typeof ad === "object" ? ad : config?.[placement];
+  }
+  function bettingAd(config, placement, country) {
+    const ad = config?.betting?.[country]?.[placement];
+    if (!ad || typeof ad !== "object") return null;
+    const url = typeof ad.url === "string" ? ad.url.trim() : "";
+    return /^https:\/\//i.test(url) ? ad : null;
+  }
   function sideAdHtml(ad) {
     if (typeof ad?.headline !== "string" || !ad.headline.trim() || typeof ad.url !== "string") return "";
     const url = ad.url.trim();
@@ -572,36 +597,62 @@
         ${image ? `<img class="side-ad-image" src="${esc(image)}" alt="" width="300" height="600" loading="lazy">` :
           internal ? '<img class="side-ad-logo" src="/favicon.svg" alt="" width="38" height="38">' : ""}
         <strong>${esc(String(copy.headline).trim().slice(0, 70))}</strong>
-        ${typeof copy.description === "string" && copy.description.trim() ? `<p>${esc(copy.description.trim().slice(0, 120))}</p>` : ""}
+        ${typeof copy.description === "string" && copy.description.trim() ? `<p>${esc(copy.description.trim().slice(0, 140))}</p>` : ""}
         <span class="side-ad-action">${esc(typeof copy.action === "string" && copy.action.trim() ? copy.action.trim().slice(0, 26) : L("Ansehen", "View"))} <span aria-hidden="true">→</span></span>
       </a>
     </div>`;
   }
-  async function renderSideAds() {
-    if (!adRails.length) return;
-    if (!adsAllowed()) {
-      for (const slot of adRails) {
-        slot.hidden = true;
-        delete slot.dataset.adMarkup;
-        slot.replaceChildren();
-      }
+  function fillRail(slot, html) {
+    const placement = slot.dataset.adRail;
+    slot.hidden = !html;
+    if (!html) {
+      delete slot.dataset.adMarkup;
+      slot.replaceChildren();
       return;
     }
-    const config = await loadAdConfig();
+    if (slot.dataset.adMarkup === html) return;
+    slot.dataset.adMarkup = html;
+    slot.innerHTML = html;
+    if (html.includes("adsbygoogle")) pushAdsense(slot);
+    else rememberAd(placement, "view");
+  }
+  async function renderSideAds() {
+    if (!adRails.length) return;
+    if (!consentAdsBound) {
+      consentAdsBound = true;
+      window.addEventListener("goalavo-consent", () => {
+        for (const slot of adRails) delete slot.dataset.adMarkup;
+        const article = document.querySelector("#article-ad");
+        if (article) {
+          article.hidden = true;
+          article.replaceChildren();
+        }
+        void renderSideAds();
+      });
+    }
+    if (!adsAllowed()) {
+      for (const slot of adRails) fillRail(slot, "");
+      return;
+    }
+    const [config, country] = await Promise.all([loadAdConfig(), visitorCountry()]);
     if (!current() || !adsAllowed()) return;
+    const consent = consentChoice();
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
-      const ad = sideAdHtml(config?.[placement]);
-      slot.hidden = !ad;
-      if (!ad) {
-        delete slot.dataset.adMarkup;
-        slot.replaceChildren();
-        continue;
-      }
-      if (slot.dataset.adMarkup === ad) continue;
-      slot.dataset.adMarkup = ad;
-      slot.innerHTML = ad;
-      rememberAd(placement, "view");
+      let html = "";
+      if (!country) {
+        html = sideAdHtml(packageAd(config, placement));
+      } else if (country === "DE") {
+        html = sideAdHtml(bettingAd(config, placement, "DE") || packageAd(config, placement));
+      } else if (consent === "all") {
+        const client = adsenseClient(config);
+        const slotId = client && adsenseSlot(config, placement);
+        if (slotId) {
+          loadAdsense(client);
+          html = adsenseHtml(client, slotId);
+        } else html = sideAdHtml(packageAd(config, placement));
+      } else html = sideAdHtml(packageAd(config, placement));
+      fillRail(slot, html);
     }
   }
   async function renderBoardAd() {
@@ -1149,11 +1200,20 @@
   async function placeArticleAd(length) {
     const slot = view.querySelector("#article-ad");
     if (!slot || !adsAllowed() || length < 800) return;
-    const config = await loadAdConfig();
+    const [config, country] = await Promise.all([loadAdConfig(), visitorCountry()]);
     if (!current() || !slot.isConnected || !adsAllowed()) return;
+    if (!country || country === "DE" || consentChoice() !== "all") {
+      slot.hidden = true;
+      slot.replaceChildren();
+      return;
+    }
     const client = adsenseClient(config);
     const slotId = client && (adsenseSlot(config, "article") || adsenseSlot(config, "feed"));
-    if (!slotId) return;
+    if (!slotId) {
+      slot.hidden = true;
+      slot.replaceChildren();
+      return;
+    }
     loadAdsense(client);
     slot.hidden = false;
     slot.innerHTML = adsenseHtml(client, slotId);
