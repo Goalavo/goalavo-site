@@ -279,6 +279,9 @@ footer a:hover { text-decoration: underline; }
   margin-inline: auto;
 }
 .goalavo .ad-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   position: absolute;
   inset-block: 18px 22px;
   width: clamp(0px, calc((100% - var(--content-width)) / 2 - 36px), 200px);
