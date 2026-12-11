@@ -23,6 +23,7 @@
       ad_personalization: choice === "all" ? "granted" : "denied",
       analytics_storage: "denied"
     });
+    window.dispatchEvent(new CustomEvent("goalavo-consent", { detail: choice }));
   }
   function uiLang() {
     try {
