@@ -1287,3 +1287,19 @@ footer [data-cookie-settings] { padding: 0; border: 0; background: none; color: 
 .goalavo .admin-split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 28px; }
 @media (max-width: 800px) { .goalavo .admin-split { grid-template-columns: 1fr; } }
 .goalavo .article h2 { font-size: 18px; margin: 22px 0 8px; }
+
+.goalavo .ad-disclose { position: relative; display: inline-block; max-width: 100%; }
+.goalavo .ad-disclose-btn { border: 0; background: transparent; margin: 0 0 3px 4px; padding: 0; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline dotted; }
+.goalavo .ad-disclose-tip { display: none; position: absolute; z-index: 8; left: 0; top: calc(100% + 4px); width: min(280px, 72vw); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 12px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.goalavo .ad-disclose:hover .ad-disclose-tip,
+.goalavo .ad-disclose.is-open .ad-disclose-tip,
+.goalavo .ad-disclose:focus-within .ad-disclose-tip { display: block; }
+.goalavo .ad-legal { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.goalavo .ad-legal a { color: inherit; }
+.goalavo .wetten-page { max-width: 880px; }
+.goalavo .wetten-note { color: var(--muted); }
+.goalavo .wetten-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+.goalavo .wetten-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 150px; padding: 14px; border: 1px solid var(--line); border-top: 3px solid var(--green); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; }
+.goalavo .wetten-card p, .goalavo .wetten-card small { margin: 0; color: var(--muted); }
+.goalavo .wetten-card.is-wait { opacity: .72; }
+.goalavo .wetten-wait { margin-top: auto; color: var(--muted); font-size: 13px; font-weight: 650; }

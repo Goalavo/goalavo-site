@@ -38,7 +38,7 @@
     : "";
 
   const tabs = [["home", "Home"], ["spiele", L("Spiele", "Matches")], ["live", "Live"], ["news", "News"], ["ai", L("KI", "AI")]];
-  const routes = new Set([...tabs.map(([id]) => id), "admin", "profil", "einstellungen", "tarife", "suche", "spiel", "tabelle", "verein", "spieler"]);
+  const routes = new Set([...tabs.map(([id]) => id), "admin", "profil", "einstellungen", "tarife", "wetten", "suche", "spiel", "tabelle", "verein", "spieler"]);
   const ADMIN_EMAIL = "rostpeter94@gmail.com";
   const matchPanels = [["verlauf", L("Verlauf", "Events")], ["aufstellung", L("Aufstellung", "Lineups")], ["statistik", L("Statistik", "Stats")], ["tabelle", L("Tabelle", "Table")]];
   const newsCategories = [["personal", L("Für dich", "For you")], ["top", "Top News"], ["club", L("Mein Verein", "My club")], ["transfers", "Transfers"]];
@@ -409,8 +409,8 @@
       });
     }
     const legal = uiLang === "en"
-      ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
-      : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
+      ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"], ["/wetten/", "Betting"]]
+      : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"], ["/wetten/", "Wetten"]];
     const footer = document.querySelector("footer p");
     if (footer) {
       const links = footer.querySelectorAll("a");
@@ -531,8 +531,55 @@
     return sideAdsRequest;
   }
   function adsenseClient(config) {
+    if (config?.adsense?.approved !== true) return "";
     const client = String(config?.adsense?.client || "").trim();
     return /^ca-pub-\d{10,20}$/.test(client) ? client : "";
+  }
+  function slotsNight() {
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    return hour >= 21 || hour < 6;
+  }
+  function partnerCatalog() {
+    return [
+      { id: "neobet", name: "NEO.bet", kind: "sports", domain: "neobet.de" },
+      { id: "bet-at-home", name: "bet-at-home", kind: "sports", domain: "bet-at-home.de" },
+      { id: "betano", name: "Betano", kind: "sports", domain: "betano.de" },
+      { id: "merkur", name: "Merkur Bets", kind: "sports", domain: "merkurbets.de" },
+      { id: "merkur-slots", name: "Merkur Slots", kind: "slots", domain: "merkurslots.de" },
+      { id: "winamax", name: "Winamax", kind: "sports", domain: "winamax.de" },
+    ];
+  }
+  function discloseHtml() {
+    return `<span class="ad-disclose"><button type="button" class="ad-disclose-btn" aria-expanded="false">${L("Anzeige", "Ad")}</button><span class="ad-disclose-tip">${L("Affiliate-Links sind in den Wettinhalten von Goalavo enthalten, und wir können eine Provision erhalten, wenn Sie sich über diese registrieren.", "Affiliate links are included in Goalavo's betting content, and we may earn a commission if you register through them.")}</span></span>`;
+  }
+  function legalStrip() {
+    return `<p class="ad-legal">18+ | ${L("Erlaubtes Glücksspiel gemäß der", "Licensed gambling listed on the")} <a href="https://www.gluecksspiel-behoerde.de/de/fuer-spielende/uebersicht-erlaubter-anbieter-whitelist" target="_blank" rel="noopener noreferrer">Whitelist</a> | ${L("Suchtrisiken", "Gambling risks")} | ${L("Hilfe unter", "Help at")} <a href="https://www.buwei.de/" target="_blank" rel="noopener noreferrer">buwei.de</a></p>`;
+  }
+  function livePartners(config) {
+    if (config?.partners?.enabled !== true) return [];
+    const saved = new Map((Array.isArray(config?.partners?.items) ? config.partners.items : []).map((item) => [item?.id, item]));
+    const night = slotsNight();
+    return partnerCatalog().flatMap((base) => {
+      const item = { ...base, ...(saved.get(base.id) || {}) };
+      const url = httpsUrl(item.url);
+      if (!url) return [];
+      if (item.kind === "slots" && !night) return [];
+      return [{ ...item, href: url.href }];
+    });
+  }
+  function partnerAdHtml(ad) {
+    const copy = uiLang === "en" && ad.en && typeof ad.en === "object" ? { ...ad, ...ad.en } : ad;
+    const headline = String(copy.headline || copy.name || "").trim().slice(0, 70);
+    const description = String(copy.description || (ad.kind === "slots" ? L("Spielautomaten, nur von 21 bis 6 Uhr.", "Slots, only from 9pm to 6am.") : L("Sportwetten mit deutscher Lizenz.", "Sports betting with a German licence."))).trim().slice(0, 120);
+    return `<div class="side-ad partner-ad">
+      ${discloseHtml()}
+      <a class="side-ad-card" rel="sponsored noopener noreferrer" href="${esc(ad.href)}">
+        <strong>${esc(headline)}</strong>
+        <p>${esc(description)}</p>
+        <span class="side-ad-action">${esc(String(copy.action || L("Zum Anbieter", "Visit bookmaker")).trim().slice(0, 26))} <span aria-hidden="true">→</span></span>
+      </a>
+      ${legalStrip()}
+    </div>`;
   }
   function adsenseSlot(config, name) {
     const slot = String(config?.adsense?.slots?.[name] || "").trim();
@@ -565,9 +612,9 @@
     if (!target) return "";
     const image = typeof ad.image === "string" && /^\/ads\/[a-z\d_-]+\.(?:png|webp|jpe?g|avif)$/i.test(ad.image) ? ad.image : "";
     const copy = uiLang === "en" && ad.en && typeof ad.en === "object" ? { ...ad, ...ad.en } : ad;
-    const label = internal ? L("Eigenwerbung", "House ad") : L("Werbung", "Ad");
+    const label = internal ? L("Eigenwerbung", "House ad") : L("Anzeige", "Ad");
     return `<div class="side-ad">
-      <span class="board-ad-label">${label}</span>
+      ${internal ? `<span class="board-ad-label">${label}</span>` : discloseHtml()}
       <a class="side-ad-card" ${internal ? "data-route" : 'rel="sponsored noopener noreferrer"'} href="${esc(target)}">
         ${image ? `<img class="side-ad-image" src="${esc(image)}" alt="" width="300" height="600" loading="lazy">` :
           internal ? '<img class="side-ad-logo" src="/favicon.svg" alt="" width="38" height="38">' : ""}
@@ -589,9 +636,24 @@
     }
     const config = await loadAdConfig();
     if (!current() || !adsAllowed()) return;
+    const partners = state.tab === "spiel" ? [] : livePartners(config);
+    const client = adsenseClient(config);
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
-      const ad = sideAdHtml(config?.[placement]);
+      const partner = partners[placement === "right" ? Math.min(1, partners.length - 1) : 0];
+      let ad = partner ? partnerAdHtml(partner) : "";
+      let kind = partner ? "partner" : "";
+      if (!ad && client) {
+        const slotId = adsenseSlot(config, placement);
+        if (slotId) {
+          ad = adsenseHtml(client, slotId);
+          kind = "adsense";
+        }
+      }
+      if (!ad) {
+        ad = sideAdHtml(config?.[placement]);
+        kind = "house";
+      }
       slot.hidden = !ad;
       if (!ad) {
         delete slot.dataset.adMarkup;
@@ -601,7 +663,11 @@
       if (slot.dataset.adMarkup === ad) continue;
       slot.dataset.adMarkup = ad;
       slot.innerHTML = ad;
-      rememberAd(placement, "view");
+      if (kind === "adsense") {
+        loadAdsense(client);
+        pushAdsense(slot);
+      }
+      if (kind !== "house") rememberAd(placement, "view");
     }
   }
   async function renderBoardAd() {
@@ -2511,6 +2577,36 @@
     }
   }
 
+  async function showWetten() {
+    const revision = ++viewRevision;
+    view.innerHTML = `<section class="page-section wetten-page"><h1>${L("Sportwetten", "Sports betting")}</h1><p class="wetten-note">${L("Goalavo nimmt keine Wetten an. Die Links gehen zu Anbietern mit deutscher Lizenz.", "Goalavo does not take bets. The links go to operators with a German licence.")}</p>${discloseHtml()}${legalStrip()}<div class="wetten-grid" id="wetten-grid"></div></section>`;
+    const config = await loadAdConfig();
+    if (!activeView(revision)) return;
+    const grid = view.querySelector("#wetten-grid");
+    if (!grid) return;
+    const saved = new Map((Array.isArray(config?.partners?.items) ? config.partners.items : []).map((item) => [item?.id, item]));
+    const enabled = config?.partners?.enabled === true;
+    const night = slotsNight();
+    grid.innerHTML = partnerCatalog().map((base) => {
+      const item = { ...base, ...(saved.get(base.id) || {}) };
+      const url = enabled ? httpsUrl(item.url) : null;
+      const slots = item.kind === "slots";
+      const closed = slots && !night;
+      const headline = esc(item.name);
+      const detail = slots
+        ? L("Spielautomaten. Werbung nur von 21 bis 6 Uhr.", "Slots. Advertising only from 9pm to 6am.")
+        : L("Sportwetten. Den ganzen Tag erlaubt.", "Sports betting. Allowed all day.");
+      const body = `<strong>${headline}</strong><p>${esc(detail)}</p><small>${esc(item.domain)}</small>`;
+      if (url && !closed) {
+        return `<a class="wetten-card" rel="sponsored noopener noreferrer" href="${esc(url.href)}">${body}<span class="side-ad-action">${L("Zum Anbieter", "Visit bookmaker")} →</span></a>`;
+      }
+      const wait = !enabled || !url
+        ? L("Link folgt nach der Freigabe.", "The link follows once it is approved.")
+        : L("Nachts verfügbar.", "Available at night.");
+      return `<article class="wetten-card is-wait">${body}<span class="wetten-wait">${wait}</span></article>`;
+    }).join("");
+  }
+
   async function showRoute() {
     const requested = location.pathname.split("/").filter(Boolean)[0];
     if (!requested) return navigate(settings.start, {}, true);
@@ -2535,6 +2631,7 @@
       tabelle: L("Tabelle", "Table"),
       verein: L("Verein", "Club"),
       spieler: L("Spieler", "Player"),
+      wetten: L("Sportwetten", "Sports betting"),
     }[tab] + " · Goalavo";
     state.error = "";
     state.match = null;
@@ -2565,6 +2662,7 @@
       return showAdmin();
     }
     if (tab === "einstellungen") return showSettings();
+    if (tab === "wetten") return showWetten();
     if (tab === "tarife") return showPlans();
     if (tab === "ai") {
       const revision = ++viewRevision;
@@ -2616,6 +2714,13 @@
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest(".goalavo")) return;
+    const disclose = target.closest(".ad-disclose-btn");
+    if (disclose) {
+      event.preventDefault();
+      disclose.parentElement?.classList.toggle("is-open");
+      disclose.setAttribute("aria-expanded", disclose.parentElement?.classList.contains("is-open") ? "true" : "false");
+      return;
+    }
     const adLink = target.closest(".side-ad a, #board-ad a, .feed-ad a");
     if (adLink) {
       const rail = adLink.closest("[data-ad-rail]");
