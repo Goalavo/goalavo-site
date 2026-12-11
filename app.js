@@ -639,6 +639,7 @@
     const consent = consentChoice();
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
+      const other = placement === "left" ? "right" : "left";
       let html = "";
       if (!country) {
         html = sideAdHtml(packageAd(config, placement));
@@ -652,6 +653,8 @@
           html = adsenseHtml(client, slotId);
         } else html = sideAdHtml(packageAd(config, placement));
       } else html = sideAdHtml(packageAd(config, placement));
+      const below = sideAdHtml(packageAd(config, other));
+      if (below && below !== html) html += below;
       fillRail(slot, html);
     }
   }
