@@ -1,25 +1,12 @@
 {
   "adsense": {
-    "approved": false,
     "client": "",
     "slots": {
       "left": "",
       "right": "",
       "board": "",
-      "feed": "",
-      "article": ""
+      "feed": ""
     }
-  },
-  "partners": {
-    "enabled": false,
-    "items": [
-      { "id": "neobet", "name": "NEO.bet", "kind": "sports", "domain": "neobet.de", "url": "" },
-      { "id": "bet-at-home", "name": "bet-at-home", "kind": "sports", "domain": "bet-at-home.de", "url": "" },
-      { "id": "betano", "name": "Betano", "kind": "sports", "domain": "betano.de", "url": "" },
-      { "id": "merkur", "name": "Merkur Bets", "kind": "sports", "domain": "merkurbets.de", "url": "" },
-      { "id": "merkur-slots", "name": "Merkur Slots", "kind": "slots", "domain": "merkurslots.de", "url": "" },
-      { "id": "winamax", "name": "Winamax", "kind": "sports", "domain": "winamax.de", "url": "" }
-    ]
   },
   "left": {
     "headline": "Goalavo News",
