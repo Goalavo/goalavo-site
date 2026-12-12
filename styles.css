@@ -447,6 +447,11 @@ footer a:hover { text-decoration: underline; }
 .goalavo .board-ad small { color: var(--muted); font-size: 13px; }
 .goalavo .board-ad-action { color: var(--green); font-size: 14px; font-weight: 700; white-space: nowrap; }
 .goalavo .adsense-unit { min-height: 90px; overflow: hidden; }
+.goalavo #view { transition: opacity 140ms ease; }
+.goalavo #view[aria-busy="true"] { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) {
+  .goalavo #view { transition: none; }
+}
 .goalavo .ad-rail .adsense-unit { min-height: 250px; }
 .goalavo .feed-ad {
   padding: 12px;

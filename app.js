@@ -153,6 +153,7 @@
     standings: null,
     panel: "verlauf",
     news: [],
+    newsCache: new Map(),
     newsCategory: "top",
     newsClub: "",
     clubNames: new Map(),
@@ -313,7 +314,7 @@
         if (raw === "Invalid password.") message = "Das Passwort braucht mindestens 12 Zeichen.";
         else if (raw === "Invalid display name.") message = "Bitte einen Namen eintragen.";
         else if (raw === "Confirm your email before using credits.") message = "Bestätige zuerst deine E-Mail. Den Code findest du im Postfach.";
-        else if (raw === "Too many requests." || raw === "Authentication rate limit reached.") message = "Zu viele Versuche. Bitte warte kurz.";
+        else if (raw === "This email provider is not allowed.") message = "Diese E-Mail-Adresse können wir nicht annehmen.";
         else if (typeof raw === "string" && raw.length < 180 && !raw.includes("<")) message = raw;
       } catch { /* keep the fallback */ }
       if (response.status === 401) message = path.includes("/account/login") ? "E-Mail oder Passwort ist falsch." : "Bitte melde dich an.";
@@ -718,6 +719,10 @@
     renderBoard();
   }
 
+  function matchesCached(tab, date) {
+    const days = tab === "live" ? [shift(new Date(), -1), new Date()] : [date];
+    return days.every((day) => state.cache.has(dayKey(day)));
+  }
   async function loadDay(date) {
     const key = dayKey(date);
     if (state.cache.has(key)) return state.cache.get(key);
@@ -738,7 +743,8 @@
     state.match = null;
     state.article = null;
     state.error = "";
-    view.innerHTML = `<p class="empty" role="status">${L("Spiele werden geladen.", "Loading matches.")}</p>`;
+    const warm = matchesCached(state.tab, state.date);
+    if (!warm) view.setAttribute("aria-busy", "true");
     try {
       const matches = await loadBoard(state.tab, state.date);
       if (!activeView(revision)) return;
@@ -754,7 +760,7 @@
 
   async function showHome() {
     const revision = ++viewRevision;
-    view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1><p role="status">${L("Favoriten werden geladen.", "Loading favorites.")}</p></section>`;
+    view.setAttribute("aria-busy", "true");
     if (!state.session?.token) {
       view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1><p>${L("Melde dich an, um deine Mannschaften und ihre Spiele zu sehen.", "Sign in to see your teams and their matches.")}</p><a class="primary" data-route href="/profil/">${L("Anmelden", "Sign in")}</a></section>`;
       return;
@@ -1083,7 +1089,7 @@
     state.panel = matchPanels.some(([name]) => name === panel) ? panel : "verlauf";
     state.error = "";
     const back = state.lastList || routePath("spiele", { datum: date && dayKey(date) });
-    view.innerHTML = `<a class="back" href="${esc(back)}" data-route>${L("Zurück", "Back")}</a><p class="empty" role="status">${L("Spiel wird geladen.", "Loading match.")}</p>`;
+    view.setAttribute("aria-busy", "true");
     const requested = providerId(id);
     if (!requested) return showRouteMessage("Spiel", "Dieser Link enthält keine gültige Spiel-ID.");
     const selected = date || new Date();
@@ -1246,7 +1252,18 @@
     const query = new URLSearchParams({ language: newsLanguage() });
     if (club) query.set("team", club);
     if (category === "transfers") query.set("category", "transfer");
-    renderNews({ clubs, loading: true });
+    const cacheKey = query.toString();
+    const cached = state.newsCache.get(cacheKey);
+    const emptyNews = {
+      personal: "Zu deinen Favoriten gibt es gerade keine Nachrichten.",
+      club: "Zu diesem Verein gibt es gerade keine Nachrichten.",
+      transfers: "Es gibt gerade keine Transfermeldungen.",
+      top: "Es gibt gerade keine Nachrichten.",
+    }[category];
+    if (cached) {
+      state.news = cached;
+      renderNews({ clubs, message: cached.length ? "" : emptyNews });
+    } else view.setAttribute("aria-busy", "true");
     const names = clubs.filter((id) => !state.clubNames.has(id)).map(async (id) => {
       const { data } = await call("/v1/live/sportradar/profiles/club/" + id, {}, null);
       if (data?.name) state.clubNames.set(id, data.name);
@@ -1258,21 +1275,26 @@
         if (state.clubNames.has(option.value)) option.textContent = state.clubNames.get(option.value);
       }
     });
-    try {
-      const { data } = await call("/v1/news?" + query, {}, category === "personal" ? state.session.token : null);
-      if (!activeView(revision)) return;
-      state.news = Array.isArray(data) ? data : [];
-      renderNews({ clubs, message: state.news.length ? "" : {
-        personal: "Zu deinen Favoriten gibt es gerade keine Nachrichten.",
-        club: "Zu diesem Verein gibt es gerade keine Nachrichten.",
-        transfers: "Es gibt gerade keine Transfermeldungen.",
-        top: "Es gibt gerade keine Nachrichten.",
-      }[category] });
-    } catch (error) {
-      if (!activeView(revision)) return;
-      state.error = error.message;
-      renderNews({ clubs });
+    const loadNews = async () => {
+      try {
+        const { data } = await call("/v1/news?" + query, {}, category === "personal" ? state.session.token : null);
+        if (!activeView(revision)) return;
+        state.news = Array.isArray(data) ? data : [];
+        state.newsCache.set(cacheKey, state.news);
+        const same = cached && cached.length === state.news.length && cached.every((item, index) => item.id === state.news[index]?.id);
+        if (same) return;
+        renderNews({ clubs, message: state.news.length ? "" : emptyNews });
+      } catch (error) {
+        if (!activeView(revision) || cached) return;
+        state.error = error.message;
+        renderNews({ clubs });
+      }
+    };
+    if (cached) {
+      void loadNews();
+      return;
     }
+    await loadNews();
   }
   function sourceCards(sources) {
     if (!sources.length) return "";
@@ -2618,30 +2640,33 @@
     drawChrome();
     void renderSideAds();
     rememberView(tab);
-    if (tab === "home") return showHome();
+    const wait = tab !== "ai" && tab !== "einstellungen" && !((tab === "spiele" || tab === "live") && matchesCached(tab, dateFromKey(query.get("datum")) || new Date()));
+    if (wait) view.setAttribute("aria-busy", "true");
+    try {
+    if (tab === "home") return await showHome();
     if (tab === "spiele" || tab === "live") {
       state.date = dateFromKey(query.get("datum")) || new Date();
-      return showMatches();
+      return await showMatches();
     }
-    if (tab === "spiel") return openMatch(query.get("id"), dateFromKey(query.get("datum")), query.get("ansicht"));
-    if (tab === "tabelle") return showLeague(query.get("liga"), query.get("saison"), query.get("ansicht"), query.get("phase"), query.get("runde"));
-    if (tab === "verein" || tab === "spieler") return showEntity(tab, query.get("id"), query.get("ansicht"), query.get("liga"), query.get("phase"), query.get("runde"));
-    if (tab === "suche") return showSearch(query.get("q") || "");
+    if (tab === "spiel") return await openMatch(query.get("id"), dateFromKey(query.get("datum")), query.get("ansicht"));
+    if (tab === "tabelle") return await showLeague(query.get("liga"), query.get("saison"), query.get("ansicht"), query.get("phase"), query.get("runde"));
+    if (tab === "verein" || tab === "spieler") return await showEntity(tab, query.get("id"), query.get("ansicht"), query.get("liga"), query.get("phase"), query.get("runde"));
+    if (tab === "suche") return await showSearch(query.get("q") || "");
     if (tab === "news") {
       const category = query.get("kategorie");
       state.newsCategory = newsCategories.some(([id]) => id === category) ? category :
         settings.newsTab !== "auto" ? settings.newsTab : state.session ? "personal" : "top";
       if (query.get("verein")) state.newsClub = query.get("verein");
       const article = query.get("artikel");
-      return article ? openArticle(article) : showNews();
+      return await (article ? openArticle(article) : showNews());
     }
     if (tab === "admin") {
       if (state.session) await loadAccount();
       if (!isAdmin()) return navigate("spiele", {}, true);
-      return showAdmin();
+      return await showAdmin();
     }
     if (tab === "einstellungen") return showSettings();
-    if (tab === "tarife") return showPlans();
+    if (tab === "tarife") return await showPlans();
     if (tab === "ai") {
       const revision = ++viewRevision;
       renderChat();
@@ -2651,7 +2676,10 @@
       }
       return;
     }
-    return showAccount();
+    return await showAccount();
+    } finally {
+      view.removeAttribute("aria-busy");
+    }
   }
 
   window.addEventListener("popstate", showRoute, { signal });
