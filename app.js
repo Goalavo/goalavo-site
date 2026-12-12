@@ -2061,7 +2061,7 @@
       const lineup = data?.lineups?.find(team => providerId(team.teamId) === id);
       const coach = nameOf(lineup?.coach);
       if (coach) slot.querySelector("#club-coach").innerHTML = `<div class="coach-card">${crest(httpsUrl(lineup.coachPhoto)?.href, coach)}
-        <span><small>${L("Trainer beim letzten erfassten Spiel", "Coach at the last recorded match")}</small><strong>${esc(coach)}</strong></span></div>`;
+        <span><small>${L("Trainer", "Coach")}</small><strong>${esc(coach)}</strong></span></div>`;
     } catch (error) {
       if (activeView(revision) && !slot.querySelector(".result-group")) slot.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`;
     }
@@ -2096,9 +2096,10 @@
         content = playerProfile(data);
       }
       const favorited = favoriteTeams().includes(id);
+      const meta = [data.country && countryLabel(data.country), isClub ? "" : label + " ID " + id].filter(Boolean);
       view.innerHTML = `<section class="page-section">
         <header class="entity-header">${crest(httpsUrl(data.image)?.href, data.name)}
-          <div><h1>${esc(data.name)}</h1><p class="muted">${[data.country && countryLabel(data.country), label + " ID " + id].filter(Boolean).map(esc).join(" · ")}</p></div>
+          <div><h1>${esc(data.name)}</h1>${meta.length ? `<p class="muted">${meta.map(esc).join(" · ")}</p>` : ""}</div>
           ${isClub && state.session?.token ? `<button class="favorite-button" type="button" data-favorite-team="${id}" aria-pressed="${favorited}">${favorited ? L("★ Favorit entfernen", "★ Remove favorite") : L("☆ Als Favorit speichern", "☆ Save as favorite")}</button>` : ""}
         </header>
         <p id="favorite-status" role="status"></p>${content}
