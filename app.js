@@ -440,10 +440,15 @@
     const legal = uiLang === "en"
       ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
       : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
-    const footer = document.querySelector("footer p");
-    if (footer) {
-      const links = footer.querySelectorAll("a");
-      legal.forEach(([href, label], index) => {
+    const guides = uiLang === "en"
+      ? [["/en/guide/matches/", "Reading a matchday"], ["/en/guide/table/", "Reading a table"], ["/en/guide/news/", "How the news works"]]
+      : [["/anleitung/spieltag/", "Spieltag lesen"], ["/anleitung/tabelle/", "Tabelle lesen"], ["/anleitung/nachrichten/", "Nachrichten"]];
+    const footer = document.querySelector("footer");
+    for (const [name, items] of [["legal", legal], ["guides", guides]]) {
+      const row = footer?.querySelector(`[data-footer="${name}"]`);
+      if (!row) continue;
+      const links = row.querySelectorAll("a");
+      items.forEach(([href, label], index) => {
         const link = links[index];
         if (!link) return;
         link.href = href;
@@ -546,10 +551,22 @@
     </a>`;
   }
   function adsAllowed() {
-    return (!state.session?.token || confirmedPlan === "free") && !adsQuietRoute();
+    return (!state.session?.token || confirmedPlan === "free") && !adsQuietRoute() && viewHasPublisherContent();
   }
   function adsQuietRoute() {
-    return ["ai", "tarife", "profil", "einstellungen", "admin"].includes(state.tab);
+    return ["ai", "tarife", "profil", "einstellungen", "admin", "suche"].includes(state.tab);
+  }
+  function viewHasPublisherContent() {
+    if (view.getAttribute("aria-busy") === "true") return false;
+    if (state.tab === "news" && state.article) return String(state.article.body || "").trim().length >= 400;
+    if (state.tab === "news") return state.news.length > 0 && Boolean(view.querySelector(".story"));
+    if (state.tab === "spiele" || state.tab === "live" || state.tab === "home") return Boolean(view.querySelector(".fixture"));
+    if (state.tab === "spiel") return Boolean(state.match && view.querySelector("h1"));
+    if (state.tab === "tabelle") return Boolean(view.querySelector("table, .fixture"));
+    if (state.tab === "verein" || state.tab === "spieler") {
+      return Boolean(view.querySelector("h1")) && (view.innerText || "").replace(/\s+/g, " ").trim().length > 240;
+    }
+    return false;
   }
   function loadAdConfig() {
     if (!sideAdsRequest) {
@@ -655,6 +672,10 @@
           article.replaceChildren();
         }
         void renderSideAds();
+        if (state.tab === "news" && state.article) {
+          const paragraphs = String(state.article.body || "").split(/\n{2,}|\n/).filter(Boolean);
+          void placeArticleAd(paragraphs.join(" ").length);
+        }
       });
     }
     if (!adsAllowed()) {
@@ -662,8 +683,10 @@
       return;
     }
     const [config, country] = await Promise.all([loadAdConfig(), visitorCountry()]);
-    if (!current() || !adsAllowed()) return;
-    const consent = consentChoice();
+    if (!current() || !adsAllowed()) {
+      if (current()) for (const slot of adRails) fillRail(slot, "");
+      return;
+    }
     for (const slot of adRails) {
       const placement = slot.dataset.adRail;
       const other = placement === "left" ? "right" : "left";
@@ -672,13 +695,6 @@
         html = sideAdHtml(packageAd(config, placement));
       } else if (country === "DE") {
         html = sideAdHtml(bettingAd(config, placement, "DE") || packageAd(config, placement));
-      } else if (consent === "all") {
-        const client = adsenseClient(config);
-        const slotId = client && adsenseSlot(config, placement);
-        if (slotId) {
-          loadAdsense(client);
-          html = adsenseHtml(client, slotId);
-        } else html = sideAdHtml(packageAd(config, placement));
       } else html = sideAdHtml(packageAd(config, placement));
       const below = sideAdHtml(packageAd(config, other));
       if (below && below !== html) html += below;
@@ -718,6 +734,18 @@
       </section>`;
     }).join("") : `<p class="empty">${state.tab === "live" ? L("Gerade läuft kein Spiel.", "No match is live.") : L("Für diesen Tag liegen keine Spiele vor.", "No matches on this day.")}</p>`;
   }
+  function guideNote(kind) {
+    const board = kind === "board";
+    return `<section class="reading-note">
+      <h2>${board ? L("Den Spieltag lesen", "Reading the matchday") : L("Was eine Meldung ist", "What a story is")}</h2>
+      <p>${board
+        ? L("Die Minute zeigt, dass ein Spiel läuft. HZ ist die Halbzeit, Ende das Ergebnis. Die Tabelle öffnest du über den Link am Ligennamen. Die Berichte stehen unter News. Eine Übertragung oder eine Wette steht hier nicht.", "The minute shows that a match is live. HT is half-time, FT is the result. Open the table from the link next to the league name. The reports are under News. There is no broadcast and no bet here.")
+        : L("Eine Meldung ist ein Text mit Quelle. Gerüchte sind gekennzeichnet. Persönliche News brauchen ein Konto. Eine Empfehlung zum Wetten steht hier nicht.", "A story is a text with a source. Rumors are marked. Personal news needs an account. There is no betting tip here.")}</p>
+      <p><a href="${L("/anleitung/spieltag/", "/en/guide/matches/")}">${L("Spieltag lesen", "Reading a matchday")}</a>
+        · <a href="${L("/anleitung/tabelle/", "/en/guide/table/")}">${L("Tabelle lesen", "Reading a table")}</a>
+        · <a href="${L("/anleitung/nachrichten/", "/en/guide/news/")}">${L("Nachrichten", "News")}</a></p>
+    </section>`;
+  }
   function listShell() {
     const today = dayKey(new Date());
     const days = Array.from({ length: 7 }, (_, index) => shift(state.date, index - 3));
@@ -740,6 +768,7 @@
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
       </div>
       <div id="board"></div>
+      ${guideNote("board")}
       <aside class="board-ad" id="board-ad" hidden></aside>`;
     renderBoardAd();
     renderBoard();
@@ -822,6 +851,7 @@
       ${matchError.message ? `<p class="banner" role="alert">${esc(matchError.message)}</p>` : matches.length ?
         `<div class="home-fixtures">${matches.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff))).map(match => fixture(match)).join("")}</div>` :
         `<p>${L("Heute spielen deine gespeicherten Mannschaften nicht.", "None of your saved teams play today.")}</p>`}
+      ${guideNote("board")}
     </section>`;
   }
 
@@ -1245,6 +1275,7 @@
         ${!state.session?.token && ["personal", "club"].includes(state.newsCategory) && !loading ? `<button class="primary" type="button" id="to-account">${L("Anmelden", "Sign in")}</button>` : ""}
       </div>` : ""}
       ${feed ? `<div class="feed">${feed}</div>` : ""}
+      ${guideNote("news")}
     </section>`;
     if (focus) view.querySelector(`[data-news-category="${focus}"]`)?.focus();
     else if (activeElement?.id === "news-club-select") view.querySelector("#news-club-select")?.focus();
@@ -1255,9 +1286,10 @@
   }
   async function placeArticleAd(length) {
     const slot = view.querySelector("#article-ad");
-    if (!slot || !adsAllowed() || length < 800) return;
+    const audience = (!state.session?.token || confirmedPlan === "free") && !adsQuietRoute();
+    if (!slot || !audience || state.tab !== "news" || !state.article || length < 800) return;
     const [config, country] = await Promise.all([loadAdConfig(), visitorCountry()]);
-    if (!current() || !slot.isConnected || !adsAllowed()) return;
+    if (!current() || !slot.isConnected || state.tab !== "news" || !state.article) return;
     if (!country || country === "DE" || consentChoice() !== "all") {
       slot.hidden = true;
       slot.replaceChildren();
@@ -2723,7 +2755,7 @@
     state.match = null;
     state.article = null;
     drawChrome();
-    void renderSideAds();
+    for (const slot of adRails) fillRail(slot, "");
     rememberView(tab);
     const wait = tab !== "ai" && tab !== "einstellungen" && !((tab === "spiele" || tab === "live") && matchesCached(tab, dateFromKey(query.get("datum")) || new Date()));
     if (wait) view.setAttribute("aria-busy", "true");
@@ -2764,6 +2796,7 @@
     return await showAccount();
     } finally {
       view.removeAttribute("aria-busy");
+      void renderSideAds();
     }
   }
 
@@ -3147,6 +3180,5 @@
 
   applyAppearance();
   void showRoute();
-  void renderSideAds();
   if (state.session) void loadAccount();
 })();

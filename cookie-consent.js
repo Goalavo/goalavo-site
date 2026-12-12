@@ -38,9 +38,8 @@
     var box = document.createElement("div");
     box.id = "cookie-consent";
     box.className = "cookie-consent";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-labelledby", "cookie-consent-title");
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", "Cookies");
     box.innerHTML = '<div class="cookie-consent-card">' +
       '<h2 id="cookie-consent-title">Cookies</h2>' +
       '<p>' + (english
@@ -55,10 +54,8 @@
       var choice = event.target && event.target.getAttribute("data-choice");
       if (choice !== "all" && choice !== "necessary") return;
       save(choice);
-      document.documentElement.classList.remove("cookie-lock");
       box.remove();
     });
-    document.documentElement.classList.add("cookie-lock");
     document.body.appendChild(box);
   }
   function ready() {
