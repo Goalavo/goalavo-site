@@ -49,7 +49,7 @@
     start: tabs, theme: [[ "light", L("Hell", "Light") ], [ "dark", L("Dunkel", "Dark") ], [ "system", "System" ]],
     readingSize: [["1", "Standard"], ["1.15", L("Groß", "Large")], ["1.3", L("Sehr groß", "Extra large")]],
     kickoffClock: [["24h", L("24 Stunden", "24-hour")], ["12h", L("12 Stunden", "12-hour")]],
-    newsTab: [["auto", "Automatisch"], ...newsCategories], language: newsLanguages,
+    newsTab: [["auto", L("Automatisch", "Automatic")], ...newsCategories], language: newsLanguages,
     answerLength: [["standard", "Standard"], ["short", L("Kurz", "Short")], ["detailed", L("Ausführlich", "Detailed")]],
     creditWarning: [["0", L("Aus", "Off")], ["5", L("5 Credits oder weniger", "5 credits or fewer")], ["10", L("10 Credits oder weniger", "10 credits or fewer")]],
     statisticMode: [["total", L("Gesamt", "Total")], ["per-game", L("Pro Spiel", "Per game")], ["per-90", L("Pro 90 Minuten", "Per 90 minutes")]],
@@ -119,24 +119,28 @@
     Poland: "Polen", Greece: "Griechenland", Croatia: "Kroatien", "South-Africa": "Südafrika",
   };
   const statNames = {
-    "ball possession": "Ballbesitz",
-    expected_goals: "Expected Goals",
-    "total shots": "Schüsse",
-    "shots on goal": "Aufs Tor",
-    "shots off goal": "Daneben",
-    "blocked shots": "Geblockt",
-    "shots insidebox": "Im Strafraum",
-    "shots outsidebox": "Außerhalb",
-    "corner kicks": "Ecken",
-    offsides: "Abseits",
-    fouls: "Fouls",
-    "yellow cards": "Gelbe Karten",
-    "red cards": "Rote Karten",
-    "goalkeeper saves": "Paraden",
-    "total passes": "Pässe",
-    "passes accurate": "Angekommen",
-    "passes %": "Passquote",
+    "ball possession": ["Ballbesitz", "Possession"],
+    expected_goals: ["Expected Goals", "Expected goals"],
+    "total shots": ["Schüsse", "Shots"],
+    "shots on goal": ["Aufs Tor", "On target"],
+    "shots off goal": ["Daneben", "Off target"],
+    "blocked shots": ["Geblockt", "Blocked"],
+    "shots insidebox": ["Im Strafraum", "Inside the box"],
+    "shots outsidebox": ["Außerhalb", "Outside the box"],
+    "corner kicks": ["Ecken", "Corners"],
+    offsides: ["Abseits", "Offsides"],
+    fouls: ["Fouls", "Fouls"],
+    "yellow cards": ["Gelbe Karten", "Yellow cards"],
+    "red cards": ["Rote Karten", "Red cards"],
+    "goalkeeper saves": ["Paraden", "Saves"],
+    "total passes": ["Pässe", "Passes"],
+    "passes accurate": ["Angekommen", "Accurate"],
+    "passes %": ["Passquote", "Pass accuracy"],
   };
+  function statLabel(name) {
+    const pair = statNames[String(name || "").toLowerCase()];
+    return pair ? pair[uiLang === "en" ? 1 : 0] : String(name || "").replaceAll("_", " ");
+  }
 
   const initialSession = readSession();
   const settings = readSettings();
@@ -240,6 +244,24 @@
   function newsLanguage() {
     return currentSetting("language");
   }
+  function setSiteLanguage(next) {
+    if (next !== "en" && next !== "de") return;
+    if (next === uiLang && currentSetting("language") === next) return;
+    try {
+      localStorage.setItem("goalavo-ui", next);
+      const saved = JSON.parse(localStorage.getItem(settingsKey) || "{}");
+      saved.language = next;
+      localStorage.setItem(settingsKey, JSON.stringify(saved));
+    } catch {}
+    const auth = state.session?.token;
+    if (!auth) {
+      location.reload();
+      return;
+    }
+    void call("/v1/account/news-language", { method: "PATCH", body: JSON.stringify({ newsLanguage: next }) }, auth)
+      .catch(() => {})
+      .finally(() => location.reload());
+  }
   function dayKey(date) {
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
   }
@@ -304,21 +326,21 @@
     try {
       response = await fetch(url, { ...options, headers });
     } catch {
-      throw new Error("Der Server ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.");
+      throw new Error(L("Der Server ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.", "The server cannot be reached right now. Please try again in a moment."));
     }
     if (!response.ok) {
-      let message = "Diese Daten sind gerade nicht verfügbar.";
+      let message = L("Diese Daten sind gerade nicht verfügbar.", "This data is not available right now.");
       try {
         const body = await response.json();
         const raw = Array.isArray(body.message) ? body.message.join(" ") : body.message;
-        if (raw === "Invalid password.") message = "Das Passwort braucht mindestens 12 Zeichen.";
-        else if (raw === "Invalid display name.") message = "Bitte einen Namen eintragen.";
-        else if (raw === "Confirm your email before using credits.") message = "Bestätige zuerst deine E-Mail. Den Code findest du im Postfach.";
-        else if (raw === "This email provider is not allowed.") message = "Diese E-Mail-Adresse können wir nicht annehmen.";
+        if (raw === "Invalid password.") message = L("Das Passwort braucht mindestens 12 Zeichen.", "The password needs at least 12 characters.");
+        else if (raw === "Invalid display name.") message = L("Bitte einen Namen eintragen.", "Please enter a name.");
+        else if (raw === "Confirm your email before using credits.") message = L("Bestätige zuerst deine E-Mail. Den Code findest du im Postfach.", "Confirm your email first. The code is in your inbox.");
+        else if (raw === "This email provider is not allowed.") message = L("Diese E-Mail-Adresse können wir nicht annehmen.", "We cannot accept this email address.");
         else if (typeof raw === "string" && raw.length < 180 && !raw.includes("<")) message = raw;
       } catch { /* keep the fallback */ }
-      if (response.status === 401) message = path.includes("/account/login") ? "E-Mail oder Passwort ist falsch." : "Bitte melde dich an.";
-      if (response.status === 402) message = "Deine Credits sind aufgebraucht.";
+      if (response.status === 401) message = path.includes("/account/login") ? L("E-Mail oder Passwort ist falsch.", "The email or password is wrong.") : L("Bitte melde dich an.", "Please sign in.");
+      if (response.status === 402) message = L("Deine Credits sind aufgebraucht.", "Your credits are used up.");
       throw new Error(message);
     }
     return response.json();
@@ -376,7 +398,7 @@
     return time.toLocaleTimeString(uiLocale, { hour: "2-digit", minute: "2-digit", hour12: settings.kickoffClock === "12h" });
   }
   function statusLabel(match) {
-    if (match.status === "HT") return "HZ";
+    if (match.status === "HT") return uiLang === "en" ? "HT" : "HZ";
     if (liveStates.has(match.status)) return match.elapsed ? match.elapsed + "′" : "Live";
     if (match.status === "FT") return L("Ende", "FT");
     if (match.status === "AET") return L("n. V.", "AET");
@@ -398,6 +420,10 @@
     document.querySelector("#settings")?.setAttribute("aria-label", L("Einstellungen", "Settings"));
     document.querySelector("#settings")?.setAttribute("title", L("Einstellungen", "Settings"));
     tabBar?.setAttribute("aria-label", L("Bereiche", "Sections"));
+    document.querySelector(".ad-rail-left")?.setAttribute("aria-label", L("Werbeplatz links", "Advert on the left"));
+    document.querySelector(".ad-rail-right")?.setAttribute("aria-label", L("Werbeplatz rechts", "Advert on the right"));
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.setAttribute("content", L("Spielstände, Tabellen und Nachrichten. Ohne Anmeldung.", "Scores, tables and news. No sign-in required."));
     const headerLanguage = document.querySelector("#header-language");
     const headerMenu = document.querySelector("#header-language-menu");
     if (headerLanguage && headerMenu) {
@@ -697,14 +723,14 @@
     const days = Array.from({ length: 7 }, (_, index) => shift(state.date, index - 3));
     const selected = dayKey(state.date);
     view.innerHTML = `
-      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-matches>Erneut laden</button></p>` : ""}
+      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-matches>${L("Erneut laden", "Reload")}</button></p>` : ""}
       <div class="toolbar">
         ${state.tab === "spiele" ? `<div class="days">
           <button class="icon-button" type="button" data-shift="-1" aria-label="${L("Vorheriger Tag", "Previous day")}">‹</button>
           <div class="strip">${days.map((date) => {
             const key = dayKey(date);
-            const weekday = key === today ? "Heute" : date.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
-            return `<button type="button" data-day="${key}" ${key === selected ? 'aria-current="page"' : ""}><small>${esc(weekday)}</small><strong>${esc(date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }))}</strong></button>`;
+            const weekday = key === today ? L("Heute", "Today") : date.toLocaleDateString(uiLocale, { weekday: "short" }).replace(".", "");
+            return `<button type="button" data-day="${key}" ${key === selected ? 'aria-current="page"' : ""}><small>${esc(weekday)}</small><strong>${esc(date.toLocaleDateString(uiLocale, { day: "2-digit", month: "2-digit" }))}</strong></button>`;
           }).join("")}</div>
           <button class="icon-button" type="button" data-shift="1" aria-label="${L("Nächster Tag", "Next day")}">›</button>
         </div>
@@ -790,7 +816,7 @@
     const matches = games.filter(game => ids.has(providerId(game.homeId)) || ids.has(providerId(game.awayId)));
     state.matches = games;
     view.innerHTML = `<section class="page-section"><h1>${L("Meine Mannschaften", "My teams")}</h1>
-      <div class="favorite-list">${clubs.map(id => clubLink(id, state.clubNames.get(id) || "Verein " + id, "favorite-link")).join("")}</div>
+      <div class="favorite-list">${clubs.map(id => clubLink(id, state.clubNames.get(id) || L("Verein", "Club") + " " + id, "favorite-link")).join("")}</div>
       ${clubs.length < favorites.length ? `<button class="text" type="button" data-more-favorites>${L("Weitere Mannschaften anzeigen", "Show more teams")}</button>` : ""}
       <h2>${L("Spiele heute", "Matches today")}</h2>
       ${matchError.message ? `<p class="banner" role="alert">${esc(matchError.message)}</p>` : matches.length ?
@@ -837,6 +863,21 @@
     }
     return rankStyles.find(([pattern]) => pattern.test(description))?.slice(1);
   }
+  function zoneLabel(label) {
+    if (uiLang !== "en" || !label) return label;
+    const names = {
+      "Europa-League-Qualifikation": "Europa League qualifying",
+      "Champions-League-Qualifikation": "Champions League qualifying",
+      "Abstiegsrelegation": "Relegation play-off",
+      "Abstiegsrunde": "Relegation round",
+      "Abstieg": "Relegation",
+      "Aufstiegs-Playoffs": "Promotion play-offs",
+      "Aufstieg": "Promotion",
+      "Meisterrunde": "Championship round",
+      "K.-o.-Phase": "Knockout stage",
+    };
+    return names[label] || label;
+  }
   function tableHtml(groups, competition = state.match?.competition, clubId) {
     if (!groups.length) return `<p class="empty">${L("Für diese Auswahl ist keine Tabelle verfügbar.", "No table is available for this selection.")}</p>`;
     return groups.map((rows) => {
@@ -849,7 +890,7 @@
         <tbody>${rows.map((row, index) => {
           const marker = markers[index];
           return `<tr class="${(clubId && providerId(row.id) === clubId) || sameClub(row.name, state.match?.home) || sameClub(row.name, state.match?.away) ? "me" : ""}">
-          <td class="table-rank" ${marker ? `title="${marker[1]}" aria-label="${L("Platz", "Place")} ${esc(row.rank)}, ${marker[1]}"` : ""}>
+          <td class="table-rank" ${marker ? `title="${esc(zoneLabel(marker[1]))}" aria-label="${L("Platz", "Place")} ${esc(row.rank)}, ${esc(zoneLabel(marker[1]))}"` : ""}>
             <span class="rank-pill${marker ? " rank-" + marker[0] : ""}">${esc(row.rank)}</span></td>
           <td><span class="team-cell">${crest(row.logo, row.name)}${clubLink(row.id, row.name)}</span></td>
           <td>${esc(row.played ?? "–")}</td>
@@ -862,7 +903,7 @@
         </tr>`;
         }).join("")}</tbody>
       </table></div>
-      ${legend.length ? `<ul class="table-legend" aria-label="Platzierungen">${legend.map(([label, style]) => `<li><span class="rank-${style}" aria-hidden="true"></span>${label}</li>`).join("")}</ul>` : ""}`;
+      ${legend.length ? `<ul class="table-legend" aria-label="${L("Platzierungen", "Places")}">${legend.map(([label, style]) => `<li><span class="rank-${style}" aria-hidden="true"></span>${esc(zoneLabel(label))}</li>`).join("")}</ul>` : ""}`;
     }).join("");
   }
   function minuteLabel(event) {
@@ -950,7 +991,7 @@
   function statsHtml(sides) {
     const left = sides[0]?.metrics || [];
     const right = sides[1]?.metrics || [];
-    if (!left.length && !right.length) return '<p class="empty">Keine Statistik.</p>';
+    if (!left.length && !right.length) return `<p class="empty">${L("Keine Statistik.", "No statistics.")}</p>`;
     const names = [];
     for (const metric of [...left, ...right]) {
       const key = String(metric.name || "");
@@ -964,7 +1005,7 @@
     return names.map((name) => {
       const a = statValue(left, name.toLowerCase());
       const b = statValue(right, name.toLowerCase());
-      const label = statNames[name.toLowerCase()] || name.replaceAll("_", " ");
+      const label = statLabel(name);
       const na = parseFloat(String(a ?? "").replace("%", "").replace(",", "."));
       const nb = parseFloat(String(b ?? "").replace("%", "").replace(",", "."));
       const total = (Number.isFinite(na) ? na : 0) + (Number.isFinite(nb) ? nb : 0);
@@ -1000,7 +1041,7 @@
       const teamId = providerId(entry.teamId);
       const team = teamId && teamId === providerId(match.homeId) ? match.home :
         teamId && teamId === providerId(match.awayId) ? match.away :
-        [...groups.keys()].find(club => sameClub(club, entry.team)) || entry.team || "Nicht zugeordnet";
+        [...groups.keys()].find(club => sameClub(club, entry.team)) || entry.team || L("Nicht zugeordnet", "Unassigned");
       if (!groups.has(team)) groups.set(team, { names: new Map() });
       const status = String(entry.status || entry.type || "").trim();
       const reason = String(entry.reason || "").trim();
@@ -1011,12 +1052,17 @@
       const players = groups.get(team).names;
       if (!players.has(name) || detail) players.set(name, { label, detail });
     }
-    if (![...groups.values()].some(group => group.names.size)) return '<p class="muted">Der Anbieter hat für dieses Spiel keine Ausfälle gemeldet.</p>';
+    const absenceEn = { Ausfall: "Out", Verletzt: "Injured", Fraglich: "Doubtful", Gesperrt: "Suspended", Gemeldet: "Reported",
+      Verletzung: "Injury", Knieverletzung: "Knee injury", Sprunggelenksverletzung: "Ankle injury", Muskelverletzung: "Muscle injury",
+      "Verletzung am hinteren Oberschenkel": "Hamstring injury", Krankheit: "Illness", Sperre: "Suspension", Gelbsperre: "Yellow-card ban",
+      Rotsperre: "Red-card ban", "Persönliche Gründe": "Personal reasons", Nationalmannschaftseinsatz: "International duty" };
+    const showAbsence = value => !value ? value : uiLang === "en" ? absenceEn[value] || value : value;
+    if (![...groups.values()].some(group => group.names.size)) return `<p class="muted">${L("Der Anbieter hat für dieses Spiel keine Ausfälle gemeldet.", "The provider has not reported any absences for this match.")}</p>`;
     return `<div class="absence-teams">${[...groups].map(([team, { logo, names }]) => `<section class="absence-team">
       <h3>${crest(logo, team)}${esc(team)}</h3>
       ${names.size ? `<ul>${[...names].map(([name, { label, detail }]) => `<li>
-        <span><strong>${esc(name)}</strong><small>${esc(detail || "Grund unbekannt")}</small></span><span class="absence-status">${esc(label)}</span>
-      </li>`).join("")}</ul>` : '<p class="muted">Keine Meldungen für dieses Team.</p>'}
+        <span><strong>${esc(name)}</strong><small>${esc(showAbsence(detail) || L("Grund unbekannt", "Reason unknown"))}</small></span><span class="absence-status">${esc(showAbsence(label))}</span>
+      </li>`).join("")}</ul>` : `<p class="muted">${L("Keine Meldungen für dieses Team.", "No reports for this team.")}</p>`}
     </section>`).join("")}</div>`;
   }
   async function fillAbsences(match) {
@@ -1028,14 +1074,14 @@
       request = { expires: Date.now() + 120_000, promise: call("/v1/live/matches/" + id + "/absences", {}, null) };
       absenceCache.set(id, request);
     }
-    slot.innerHTML = '<p class="muted" role="status">Ausfälle werden geladen …</p>';
+    slot.innerHTML = `<p class="muted" role="status">${L("Ausfälle werden geladen …", "Loading absences …")}</p>`;
     try {
       const { data } = await request.promise;
       if (!Array.isArray(data)) throw new Error("Unbekanntes Datenformat.");
       if (current() && slot.isConnected) slot.innerHTML = absencesHtml(data, match);
     } catch {
       if (absenceCache.get(id) === request) absenceCache.delete(id);
-      if (current() && slot.isConnected) slot.innerHTML = '<p class="banner" role="status">Ausfälle konnten gerade nicht geladen werden. <button class="text" type="button" data-retry-absences>Erneut laden</button></p>';
+      if (current() && slot.isConnected) slot.innerHTML = `<p class="banner" role="status">${L("Ausfälle konnten gerade nicht geladen werden.", "Absences could not be loaded.")} <button class="text" type="button" data-retry-absences>${L("Erneut laden", "Reload")}</button></p>`;
     }
   }
   function renderMatch() {
@@ -1049,7 +1095,7 @@
     else if (lineup) body = lineupsHtml(data.lineups || []);
     else if (state.panel === "statistik") body = statsHtml(data.statistics || []);
     else body = tableHtml(standingGroups(state.standings?.data));
-    const meta = [data.round || match.round, data.venue, data.referee, `Spiel-ID ${numericId(match.id)}`].filter(Boolean).join(" · ");
+    const meta = [data.round || match.round, data.venue, data.referee, `${L("Spiel-ID", "Match ID")} ${numericId(match.id)}`].filter(Boolean).join(" · ");
     const competition = leagueId(match.competition);
     const back = state.lastList || routePath("spiele", { datum: String(match.kickoff ?? "").slice(0, 10) });
     view.innerHTML = `
@@ -1065,7 +1111,7 @@
         ${matchPanels.map(([id, label]) => `<a href="${esc(fixturePath(match, id))}" data-route data-panel="${id}" ${state.panel === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
       </div>
       <section class="sheet">${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}${body}</section>
-      ${lineup ? '<section class="sheet match-absences" id="ausfaelle" aria-labelledby="absences-heading"><h2 id="absences-heading">Gemeldete Ausfälle</h2><div id="absence-list"></div></section>' : ""}`;
+      ${lineup ? `<section class="sheet match-absences" id="ausfaelle" aria-labelledby="absences-heading"><h2 id="absences-heading">${L("Gemeldete Ausfälle", "Reported absences")}</h2><div id="absence-list"></div></section>` : ""}`;
     if (lineup) void fillAbsences(match);
   }
   async function loadMatch(match, revision) {
@@ -1091,7 +1137,7 @@
     const back = state.lastList || routePath("spiele", { datum: date && dayKey(date) });
     view.setAttribute("aria-busy", "true");
     const requested = providerId(id);
-    if (!requested) return showRouteMessage("Spiel", "Dieser Link enthält keine gültige Spiel-ID.");
+    if (!requested) return showRouteMessage(L("Spiel", "Match"), L("Dieser Link enthält keine gültige Spiel-ID.", "This link has no valid match ID."));
     const selected = date || new Date();
     state.date = selected;
     const sameMatch = item => providerId(item.id) === requested;
@@ -1103,11 +1149,11 @@
         match = nearby.flatMap(result => result.status === "fulfilled" ? result.value : []).find(sameMatch);
       }
       if (!activeView(revision)) return;
-      if (!match) return showRouteMessage("Spiel " + requested, "Das Spiel wurde für diesen Tag nicht gefunden.", back);
+      if (!match) return showRouteMessage(L("Spiel", "Match") + " " + requested, L("Das Spiel wurde für diesen Tag nicht gefunden.", "The match was not found for this day."), back);
       state.match = match;
       await loadMatch(match, revision);
     } catch (error) {
-      if (activeView(revision)) showRouteMessage("Spiel " + requested, error.message, back);
+      if (activeView(revision)) showRouteMessage(L("Spiel", "Match") + " " + requested, error.message, back);
     }
   }
 
@@ -1115,14 +1161,15 @@
     const time = new Date(iso).getTime();
     if (!Number.isFinite(time)) return "";
     const minutes = Math.max(0, Math.round((Date.now() - time) / 60000));
-    if (minutes < 60) return `vor ${minutes} Min.`;
+    if (minutes < 60) return uiLang === "en" ? `${minutes} min ago` : `vor ${minutes} Min.`;
     const hours = Math.round(minutes / 60);
-    if (hours < 36) return `vor ${hours} Std.`;
-    return `vor ${Math.round(hours / 24)} Tagen`;
+    if (hours < 36) return uiLang === "en" ? `${hours} h ago` : `vor ${hours} Std.`;
+    const days = Math.round(hours / 24);
+    return uiLang === "en" ? `${days} d ago` : `vor ${days} Tagen`;
   }
   function newsTag(article) {
-    if (article.rumor) return "Gerücht";
-    return article.category === "transfer" ? "Transfer" : "Fußball";
+    if (article.rumor) return L("Gerücht", "Rumor");
+    return article.category === "transfer" ? "Transfer" : L("Fußball", "Football");
   }
   function httpsUrl(value) {
     try {
@@ -1176,13 +1223,13 @@
         </button>
         <div class="story-source">
           ${source
-            ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer"${source.id ? ` aria-label="Originalpost von ${esc(source.label)} auf X öffnen"` : ""}>${source.id ? "X · " : ""}${esc(source.label)}</a>`
+            ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer"${source.id ? ` aria-label="${L("Originalpost von", "Original post by")} ${esc(source.label)} ${L("auf X öffnen", "on X")}"` : ""}>${source.id ? "X · " : ""}${esc(source.label)}</a>`
             : `<span>${esc(article.publisher || "Goalavo")}</span>`}
           ${time ? `<span>${esc(time)}</span>` : ""}
         </div>
       </article>`;
     }).join("");
-    if (!feed && state.news.length && settings.hideRumors) message = "In dieser Kategorie sind alle Meldungen als Gerücht markiert.";
+    if (!feed && state.news.length && settings.hideRumors) message = L("In dieser Kategorie sind alle Meldungen als Gerücht markiert.", "Every story in this category is marked as a rumor.");
     view.innerHTML = `<section class="news-page" aria-labelledby="news-title">
       <header class="news-header">
         <h1 id="news-title">News</h1>
@@ -1190,12 +1237,12 @@
           ${newsCategories.map(([id, label]) => `<button type="button" data-news-category="${id}" aria-pressed="${state.newsCategory === id}">${label}</button>`).join("")}
         </div>
       </header>
-      ${showClubSelect ? `<label class="news-club">Verein
-        <select id="news-club-select">${clubs.map((id) => `<option value="${id}" ${id === state.newsClub ? "selected" : ""}>${esc(state.clubNames.get(id) || "Verein " + id)}</option>`).join("")}</select>
+      ${showClubSelect ? `<label class="news-club">${L("Verein", "Club")}
+        <select id="news-club-select">${clubs.map((id) => `<option value="${id}" ${id === state.newsClub ? "selected" : ""}>${esc(state.clubNames.get(id) || L("Verein", "Club") + " " + id)}</option>`).join("")}</select>
       </label>` : ""}
-      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-news>Erneut laden</button></p>` : ""}
-      ${message || loading ? `<div class="news-message" role="status"><p>${esc(message || "Nachrichten werden geladen.")}</p>
-        ${!state.session?.token && ["personal", "club"].includes(state.newsCategory) && !loading ? '<button class="primary" type="button" id="to-account">Anmelden</button>' : ""}
+      ${state.error ? `<p class="banner" role="alert">${esc(state.error)} <button type="button" class="text" data-retry-news>${L("Erneut laden", "Reload")}</button></p>` : ""}
+      ${message || loading ? `<div class="news-message" role="status"><p>${esc(message || L("Nachrichten werden geladen.", "Loading news."))}</p>
+        ${!state.session?.token && ["personal", "club"].includes(state.newsCategory) && !loading ? `<button class="primary" type="button" id="to-account">${L("Anmelden", "Sign in")}</button>` : ""}
       </div>` : ""}
       ${feed ? `<div class="feed">${feed}</div>` : ""}
     </section>`;
@@ -1240,13 +1287,13 @@
     const preferences = profile?.preferences;
     const clubs = category === "club" ? (preferences?.favoriteClubs || []).flatMap((key) => /^(?:api-football|goalise):([1-9]\d{0,15})$/.exec(key)?.[1] || []).slice(0, 12) : [];
     if (category === "personal") {
-      if (!state.session?.token) return renderNews({ message: "Melde dich für Nachrichten zu deinen Favoriten an." });
+      if (!state.session?.token) return renderNews({ message: L("Melde dich für Nachrichten zu deinen Favoriten an.", "Sign in for news about your favorites.") });
       if (!preferences?.favoriteClubs?.length && !preferences?.favorites?.length) {
-        return renderNews({ message: "Markiere in der Goalavo-App Vereine oder Ligen als Favoriten." });
+        return renderNews({ message: L("Markiere Vereine oder Ligen als Favoriten.", "Mark clubs or leagues as favorites.") });
       }
     }
     if (category === "club" && !clubs.length) return renderNews({ message: state.session?.token ?
-      "Markiere in der Goalavo-App einen Verein als Favoriten." : "Melde dich für Nachrichten zu deinen Lieblingsvereinen an." });
+      L("Markiere einen Verein als Favoriten.", "Mark a club as a favorite.") : L("Melde dich für Nachrichten zu deinen Lieblingsvereinen an.", "Sign in for news about your favorite clubs.") });
     const club = clubs.includes(state.newsClub) ? state.newsClub : clubs[0];
     if (club) state.newsClub = club;
     const query = new URLSearchParams({ language: newsLanguage() });
@@ -1255,10 +1302,10 @@
     const cacheKey = query.toString();
     const cached = state.newsCache.get(cacheKey);
     const emptyNews = {
-      personal: "Zu deinen Favoriten gibt es gerade keine Nachrichten.",
-      club: "Zu diesem Verein gibt es gerade keine Nachrichten.",
-      transfers: "Es gibt gerade keine Transfermeldungen.",
-      top: "Es gibt gerade keine Nachrichten.",
+      personal: L("Zu deinen Favoriten gibt es gerade keine Nachrichten.", "There is no news for your favorites right now."),
+      club: L("Zu diesem Verein gibt es gerade keine Nachrichten.", "There is no news for this club right now."),
+      transfers: L("Es gibt gerade keine Transfermeldungen.", "There are no transfer stories right now."),
+      top: L("Es gibt gerade keine Nachrichten.", "There is no news right now."),
     }[category];
     if (cached) {
       state.news = cached;
@@ -1299,15 +1346,15 @@
   function sourceCards(sources) {
     if (!sources.length) return "";
     return `<section class="article-sources" aria-labelledby="sources-title">
-      <h2 id="sources-title">${sources.some(source => source.id) ? "Quellen auf X" : "Quellen"}</h2>
+      <h2 id="sources-title">${sources.some(source => source.id) ? L("Quellen auf X", "Sources on X") : L("Quellen", "Sources")}</h2>
       ${sources.map((source, index) => `<div class="source-card">
         <div class="source-header">
           <div class="source-label">${source.id ? '<span aria-hidden="true" class="source-mark">X</span>' : ""}
             <strong>${esc(source.label)}</strong>
           </div>
-          <a class="source-link" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${source.id ? "Originalpost öffnen" : "Originalquelle öffnen"}</a>
+          <a class="source-link" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${source.id ? L("Originalpost öffnen", "Open original post") : L("Originalquelle öffnen", "Open original source")}</a>
         </div>
-        ${source.id ? `<button class="text x-preview-action" type="button" data-x-preview="${source.id}" aria-controls="x-preview-${index}" aria-expanded="false">X-Beitrag laden</button>
+        ${source.id ? `<button class="text x-preview-action" type="button" data-x-preview="${source.id}" aria-controls="x-preview-${index}" aria-expanded="false">${L("X-Beitrag laden", "Load X post")}</button>
           <div id="x-preview-${index}" class="x-preview" hidden></div>` : ""}
       </div>`).join("")}
     </section>`;
@@ -1318,17 +1365,17 @@
     if (!container || !/^\d{1,22}$/.test(id)) return;
     const open = button.getAttribute("aria-expanded") === "true";
     button.setAttribute("aria-expanded", String(!open));
-    button.textContent = open ? "X-Beitrag laden" : "X-Beitrag schließen";
+    button.textContent = open ? L("X-Beitrag laden", "Load X post") : L("X-Beitrag schließen", "Close X post");
     container.hidden = open;
     if (open) {
       container.replaceChildren();
       return;
     }
     const frame = document.createElement("iframe");
-    frame.title = "Originalbeitrag auf X";
+    frame.title = L("Originalbeitrag auf X", "Original post on X");
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
-    frame.src = xHost + "/embed/Tweet.html?" + new URLSearchParams({ id, lang: "de", dnt: "true", theme: "light", hideThread: "true" });
+    frame.src = xHost + "/embed/Tweet.html?" + new URLSearchParams({ id, lang: uiLang, dnt: "true", theme: "light", hideThread: "true" });
     container.replaceChildren(frame);
   }
   async function renderArticle() {
@@ -1339,7 +1386,7 @@
     const sources = articleSources(article);
     const image = settings.images ? articleImage(article, sources) : "";
     view.innerHTML = `<div class="news-article-page">
-      <button class="back" type="button" id="news-back">Zurück zu News</button>
+      <button class="back" type="button" id="news-back">${L("Zurück zu News", "Back to news")}</button>
       <article class="article news-article">
         <header>
           <span class="kicker ${article.rumor ? "warn" : ""}">${newsTag(article)}</span>
@@ -1365,7 +1412,7 @@
   }
   function articlePhoto(image, credit) {
     return `<figure class="article-photo">${newsImage(image, "article-image")}
-      ${credit ? `<figcaption>Bild: ${esc(credit)}</figcaption>` : ""}</figure>`;
+      ${credit ? `<figcaption>${L("Bild", "Image")}: ${esc(credit)}</figcaption>` : ""}</figure>`;
   }
 
   function renderChat() {
@@ -1384,7 +1431,7 @@
       </header>
       <div class="chat-layout">
         <div class="chat-main">
-          <div class="thread" id="chat-thread" role="log" aria-label="Gespräch">
+          <div class="thread" id="chat-thread" role="log" aria-label="${L("Gespräch", "Conversation")}">
             ${state.chat.length ? state.chat.map((message) => {
               const isUser = message.role === "user";
               return `<div class="bubble ${isUser ? "user" : ""}">
@@ -1398,7 +1445,7 @@
             ${state.deepOffer ? `<div class="plan-card deep-offer"><h2>${L("Jetzt auf Pro upgraden", "Upgrade to Pro")}</h2><p>${L("Deep holt dir die Antwort. Das gibt es in Pro und Elite.", "Deep finds the answer. It is included in Pro and Elite.")}</p><a class="primary" data-route href="/tarife/">${L("Jetzt auf Pro upgraden", "Upgrade to Pro")}</a></div>` : ""}
             ${state.chatError ? `<p class="banner" role="alert">${esc(state.chatError)}</p>` : ""}
             ${signedIn ? `<form class="composer" id="ask">
-              <div class="ai-modes" role="group" aria-label="Assistent">
+              <div class="ai-modes" role="group" aria-label="${L("Assistent", "Assistant")}">
                 <button type="button" data-model="match" aria-pressed="${state.chatModel !== "deep"}">Match</button>
                 <button type="button" data-model="deep" aria-pressed="${state.chatModel === "deep"}">Deep</button>
               </div>
@@ -1410,12 +1457,12 @@
             </form>` : `<button class="primary" type="button" id="to-account">${L("Anmelden und fragen", "Sign in and ask")}</button>`}
           </div>
         </div>
-        <aside class="chat-side" aria-label="Fragen und Credit-Kosten">
+        <aside class="chat-side" aria-label="${L("Fragen und Credit-Kosten", "Questions and credit cost")}">
           ${signedIn ? `<h2>${L("Fragevorschläge", "Suggestions")}</h2><div class="suggestions">
             ${suggestions.map(([label, question]) => `<button type="button" data-suggest="${esc(question)}" ${disabled}><strong>${label}</strong><span>${esc(question)}</span></button>`).join("")}
           </div>` : ""}
           <div class="chat-costs"><h2>${L("Credit-Kosten", "Credit cost")}</h2>
-            ${warn ? `<p class="banner">${L("Noch", "")} ${remaining} ${L("Credits.", "credits left.")} <a data-route href="/tarife/">${L("Credits nachkaufen", "Buy credits")}</a></p>` : ""}<dl>
+            ${warn ? `<p class="banner">${L("Noch", "Only")} ${remaining} ${L("Credits.", "credits left.")} <a data-route href="/tarife/">${L("Credits nachkaufen", "Buy credits")}</a></p>` : ""}<dl>
             <div><dt>${L("Spieldaten", "Match data")}</dt><dd>1 Credit</dd></div>
             <div><dt>Deep Search</dt><dd>${L("in Pro und Elite", "in Pro and Elite")}</dd></div>
           </dl></div>
@@ -1438,7 +1485,7 @@
   }
 
   function showRouteMessage(title, message, back = routePath("spiele")) {
-    view.innerHTML = `<section class="page-section"><a class="back" data-route href="${esc(back)}">Zurück</a>
+    view.innerHTML = `<section class="page-section"><a class="back" data-route href="${esc(back)}">${L("Zurück", "Back")}</a>
       <h1>${esc(title)}</h1><p role="status">${esc(message)}</p></section>`;
   }
 
@@ -1477,14 +1524,14 @@
       for (const match of matches) matchesById.set(match.id, { competition, match });
     }
     const matches = [...matchesById.values()];
-    if (!matches.length) return '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
+    if (!matches.length) return `<p class="empty">${L("Für diese Saison sind keine Spiele verfügbar.", "No matches are available for this season.")}</p>`;
     const completed = matches.filter(({ match }) => finishedMatches.has(match.status))
       .sort((a, b) => Date.parse(b.match.kickoff) - Date.parse(a.match.kickoff));
     const next = matches.filter(({ match }) => !finishedMatches.has(match.status))
       .sort((a, b) => Date.parse(a.match.kickoff) - Date.parse(b.match.kickoff));
-    return `<div class="season-schedule">${[["Anstehende Spiele", next], ["Ergebnisse", completed]].map(([label, games]) =>
+    return `<div class="season-schedule">${[[L("Anstehende Spiele", "Upcoming matches"), next], [L("Ergebnisse", "Results"), completed]].map(([label, games]) =>
       games.length ? `<section class="sheet matchday-games club-schedule-list"><h2>${label}</h2>${games.map(({ competition, match }) => {
-        const round = String(match.round || "").trim() ? scheduleRound(match, competition.id, new Date(match.kickoff)).title : "";
+        const round = String(match.round || "").trim() ? phrase(scheduleRound(match, competition.id, new Date(match.kickoff)).title) : "";
         const name = competition.name || leagueName(match);
         const context = schedules.length > 1 || !round ? [name, round].filter(Boolean).join(" · ") : round;
         return fixture(match, true, context);
@@ -1520,8 +1567,44 @@
     ["group stage", "Gruppenphase"], ["group phase", "Gruppenphase"],
     ["1st phase", "1. Phase"], ["2nd phase", "2. Phase"],
   ]);
-  const shortMatchDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
-  const longMatchDate = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  const shortMatchDate = new Intl.DateTimeFormat(uiLocale, { day: "2-digit", month: "2-digit" });
+  const longMatchDate = new Intl.DateTimeFormat(uiLocale, { weekday: "long", day: "numeric", month: "long" });
+  function phrase(value) {
+    if (uiLang !== "en" || value == null || value === "") return value;
+    const text = String(value);
+    const exact = {
+      "Runde der letzten 128": "Round of 128",
+      "Runde der letzten 64": "Round of 64",
+      "Sechzehntelfinale": "Round of 32",
+      "Achtelfinale": "Round of 16",
+      "Viertelfinale": "Quarter-final",
+      "Halbfinale": "Semi-final",
+      "Spiel um Platz 3": "Third-place match",
+      "Finale": "Final",
+      "1. Runde": "1st round",
+      "2. Runde": "2nd round",
+      "Meisterrunde": "Championship round",
+      "Abstiegsrunde": "Relegation round",
+      "Aufstiegsrunde": "Promotion round",
+      "Aufstiegsplayoffs": "Promotion play-offs",
+      "Conference-League-Runde": "Conference League round",
+      "Conference-League-Playoffs": "Conference League play-offs",
+      "Spielplan": "Fixtures",
+      "Ligaphase": "League phase",
+      "Gruppenphase": "Group stage",
+      "1. Phase": "1st phase",
+      "2. Phase": "2nd phase",
+      "K.-o.-Phase": "Knockout stage",
+      "Qualifikation": "Qualifying",
+    };
+    if (exact[text]) return exact[text];
+    return text
+      .replaceAll(" · K.-o.-Phase", " · Knockout stage")
+      .replace(/(\d+)\. Spieltag/g, "Matchday $1")
+      .replace(/\bSpieltag (\d+)/g, "Matchday $1")
+      .replace(/(\d+)\. Qualifikationsrunde/g, "Qualifying round $1")
+      .replace(" (Wiederholung)", " (replay)");
+  }
 
   function knockoutRound(source, competition) {
     return (competition === dfbPokal && dfbRoundAliases.get(source.toLowerCase())) ||
@@ -1608,7 +1691,7 @@
     const destination = path(round);
     if (location.pathname + location.search !== destination) history.replaceState(null, "", destination);
     if (!round) {
-      slot.innerHTML = '<p class="empty">Für diese Saison sind keine Spiele verfügbar.</p>';
+      slot.innerHTML = `<p class="empty">${L("Für diese Saison sind keine Spiele verfügbar.", "No matches are available for this season.")}</p>`;
       return;
     }
     const focus = slot.contains(document.activeElement) ? document.activeElement.id || "round" : "";
@@ -1616,18 +1699,18 @@
     const step = (other, label, arrow) => other ?
       `<a class="matchday-step" data-route href="${esc(path(other))}" aria-label="${label}">${arrow}</a>` :
       `<button class="matchday-step" type="button" aria-label="${label}" disabled>${arrow}</button>`;
-    slot.innerHTML = `${phases.length > 1 ? `<label class="matchday-phase">Phase
+    slot.innerHTML = `${phases.length > 1 ? `<label class="matchday-phase">${L("Phase", "Stage")}
       <select id="schedule-phase">
-        ${phases.map(item => `<option value="${esc(item.key)}" ${item === phase ? "selected" : ""}>${esc(item.title)}</option>`).join("")}
+        ${phases.map(item => `<option value="${esc(item.key)}" ${item === phase ? "selected" : ""}>${esc(phrase(item.title))}</option>`).join("")}
       </select></label>` : ""}
-      ${rounds.length > 1 ? `<div class="matchday-picker" role="navigation" aria-label="Spieltage und Runden">
-        ${step(rounds[index - 1], "Vorherige Runde", "‹")}
-        <div class="matchday-strip">${rounds.map(item => `<a data-route href="${esc(path(item))}" aria-label="${esc(item.title)}"
-          ${item === round ? 'aria-current="page"' : ""}>${esc(item.number ?? item.chip ?? item.title)}</a>`).join("")}</div>
-        ${step(rounds[index + 1], "Nächste Runde", "›")}
+      ${rounds.length > 1 ? `<div class="matchday-picker" role="navigation" aria-label="${L("Spieltage und Runden", "Matchdays and rounds")}">
+        ${step(rounds[index - 1], L("Vorherige Runde", "Previous round"), "‹")}
+        <div class="matchday-strip">${rounds.map(item => `<a data-route href="${esc(path(item))}" aria-label="${esc(phrase(item.title))}"
+          ${item === round ? 'aria-current="page"' : ""}>${esc(item.number ?? item.chip ?? phrase(item.title))}</a>`).join("")}</div>
+        ${step(rounds[index + 1], L("Nächste Runde", "Next round"), "›")}
       </div>` : ""}
       <section class="sheet matchday-games" aria-labelledby="selected-matchday">
-        <h2 id="selected-matchday" tabindex="-1">${esc(round.title)}</h2>
+        <h2 id="selected-matchday" tabindex="-1">${esc(phrase(round.title))}</h2>
         ${[...round.days].map(([day, games]) => `<section class="matchday-date">
           ${round.key === day ? "" : `<h3><time datetime="${day}">${esc(longMatchDate.format(dateFromKey(day)))}</time></h3>`}
           ${games.map(match => fixture(match, "kickoff", tab === "verein" ? "" : undefined)).join("")}
@@ -1740,15 +1823,15 @@
   }
 
   function playoffHtml(phases, competition, cup) {
-    if (!phases.length) return '<p class="empty">Für diese Saison sind keine K.-o.-Spiele verfügbar.</p>';
+    if (!phases.length) return `<p class="empty">${L("Für diese Saison sind keine K.-o.-Spiele verfügbar.", "No knockout matches are available for this season.")}</p>`;
     return phases.map(([phase, rounds]) => {
       const stages = [...rounds];
       const bracket = stages.filter(([label]) => bracketOrder.has(label));
       const groupGames = stages.filter(([label]) => !bracketOrder.has(label));
-      return `<section class="playoff-phase">${phase || !cup ? `<h2>${esc(phase || "Playoffs")}</h2>` : ""}
+      return `<section class="playoff-phase">${phase || !cup ? `<h2>${esc(phrase(phase || "Playoffs"))}</h2>` : ""}
         ${tournamentBracket(bracket, competition)}
         ${groupGames.length ? `<div class="season-schedule">${groupGames.map(([label, games]) => `<section class="sheet season-fixtures">
-          <h3>${esc(label)}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>` : ""}
+          <h3>${esc(phrase(label))}</h3>${games.map(match => fixture(match, true)).join("")}</section>`).join("")}</div>` : ""}
       </section>`;
     }).join("");
   }
@@ -1756,12 +1839,12 @@
   async function showLeague(value, selected, requestedPanel, phaseKey, roundKey) {
     const revision = ++viewRevision;
     const id = leagueId(value);
-    if (!id) return showRouteMessage("Tabelle", "Wähle über die Suche eine Liga aus.", routePath("suche"));
+    if (!id) return showRouteMessage(L("Tabelle", "Table"), L("Wähle über die Suche eine Liga aus.", "Choose a league from search."), routePath("suche"));
     if (requestedPanel === "spiele" && scheduleView?.tab === "tabelle" && scheduleView.slot.isConnected &&
         scheduleView.base.liga === id && String(scheduleView.base.saison) === selected) {
       return renderMatchdaySchedule(scheduleView, phaseKey, roundKey);
     }
-    view.innerHTML = '<section class="page-section"><h1>Tabelle</h1><p role="status">Die Tabelle wird geladen.</p></section>';
+    view.innerHTML = `<section class="page-section"><h1>${L("Tabelle", "Table")}</h1><p role="status">${L("Die Tabelle wird geladen.", "The table is loading.")}</p></section>`;
     try {
       const [{ data }, catalog] = await Promise.all([
         call("/v1/live/competitions/" + id + "/seasons", {}, null),
@@ -1770,7 +1853,7 @@
       if (!activeView(revision)) return;
       const seasons = (Array.isArray(data) ? data : []).filter(entry => Number.isInteger(entry.year));
       const season = seasons.find(entry => String(entry.year) === selected) || seasons.find(entry => entry.current) || seasons[0];
-      if (!season) return showRouteMessage("Tabelle", "Für diesen Wettbewerb sind keine Saisons verfügbar.", routePath("suche"));
+      if (!season) return showRouteMessage(L("Tabelle", "Table"), L("Für diesen Wettbewerb sind keine Saisons verfügbar.", "No seasons are available for this competition."), routePath("suche"));
       const entry = catalog.find(competition => competition.id === id);
       const matchesRequest = competitionMatches(id, season.year).then(matches => ({ matches }), error => ({ error }));
       const groups = requestedPanel === "spiele" || requestedPanel === "playoffs" || entry?.kind === "cup"
@@ -1788,8 +1871,8 @@
         ${panel === panelId ? 'aria-current="page"' : ""}>${label}</a>`;
       const path = routePath("tabelle", { liga: id, saison: season.year, ansicht: panel === "tabelle" ? "" : panel });
       if (panel !== "spiele" && location.pathname + location.search !== path) history.replaceState(null, "", path);
-      const bracketLabel = cup ? "Turnierbaum" : "Playoffs";
-      const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || "Wettbewerb";
+      const bracketLabel = cup ? L("Turnierbaum", "Bracket") : "Playoffs";
+      const title = entry?.name || matches[0]?.competitionInfo?.name || groups[0]?.[0]?.group || L("Wettbewerb", "Competition");
       view.innerHTML = `<section class="page-section league-page${panel === "playoffs" ? " playoff-page" : ""}"><header class="entity-header">
         ${entry?.image ? crest(httpsUrl(entry.image)?.href, title) : ""}
         <div><h1>${esc(title)}</h1><p class="muted">${entry?.country ? esc(countryLabel(entry.country)) + " · " : ""}${L("Wettbewerbs-ID", "Competition ID")} ${esc(id.split("-").pop())}</p></div>
@@ -1797,7 +1880,7 @@
           ${seasons.map(entry => `<option value="${entry.year}" ${entry.year === season.year ? "selected" : ""}>${entry.year}</option>`).join("")}
         </select></label>
       </header>
-      ${!cup || playoffs.length || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="Wettbewerbsansichten">
+      ${!cup || playoffs.length || panel === "playoffs" ? `<div class="panels competition-panels" role="navigation" aria-label="${L("Wettbewerbsansichten", "Competition views")}">
         ${!cup ? panelLink("tabelle", L("Tabelle", "Table")) : ""}${panelLink("spiele", L("Spiele", "Matches"))}
         ${playoffs.length || panel === "playoffs" ? panelLink("playoffs", bracketLabel) : ""}</div>` : ""}
       ${panel === "tabelle" ? `<div class="sheet">${tableHtml(groups, id)}</div>` : panel === "playoffs" ? playoffHtml(playoffs, id, cup) : '<div id="competition-matchdays"></div>'}</section>`;
@@ -1815,7 +1898,7 @@
         }
       });
     } catch (error) {
-      if (activeView(revision)) showRouteMessage("Tabelle", error.message, routePath("suche"));
+      if (activeView(revision)) showRouteMessage(L("Tabelle", "Table"), error.message, routePath("suche"));
     }
   }
 
@@ -1986,12 +2069,12 @@
     const focusFilter = slot.querySelector(".club-schedule-tabs")?.contains(document.activeElement);
     const base = { id: "api-football:" + id, ansicht: "spiele" };
     const single = schedules.length === 1 ? schedules[0] : null;
-    const roundView = single?.competition.kind === "cup" ? "Nach Runde" : "Nach Spieltag";
+    const roundView = single?.competition.kind === "cup" ? L("Nach Runde", "By round") : L("Nach Spieltag", "By matchday");
     const filterLink = (entry, label) => `<a data-route href="${esc(routePath("verein", { ...base, liga: entry?.competition.id }))}"
       ${entry === selected ? 'aria-current="page"' : ""}>${esc(label)}</a>`;
     slot.innerHTML = schedules.length ? `<div class="club-schedule-toolbar">
-      <nav class="club-schedule-tabs" aria-label="Spielplan filtern">
-        ${filterLink(undefined, "Alle Spiele")}
+      <nav class="club-schedule-tabs" aria-label="${L("Spielplan filtern", "Filter the schedule")}">
+        ${filterLink(undefined, L("Alle Spiele", "All matches"))}
         ${schedules.map(entry => filterLink(entry, single ? roundView : entry.competition.name || leagueName(entry.matches[0]))).join("")}
       </nav>
       ${single ? `<span class="club-schedule-league">${esc(single.competition.name || leagueName(single.matches[0]))}</span>` : ""}
@@ -2019,7 +2102,7 @@
         slot.innerHTML = league ? `
           ${tables.length > 1 ? `<div class="panels">${tables.map(entry => `<a data-route href="${routePath("verein", { id: "api-football:" + id, ansicht: panel, liga: entry.id })}" ${entry === league ? 'aria-current="page"' : ""}>${esc(entry.name)}</a>`).join("")}</div>` : ""}
           <section class="sheet"><h2>${esc(league.name)} · ${league.year}</h2>${tableHtml(league.groups, league.id, id)}</section>`
-          : '<p class="empty">Keine Tabelle für diesen Verein verfügbar.</p>';
+          : `<p class="empty">${L("Keine Tabelle für diesen Verein verfügbar.", "No table is available for this club.")}</p>`;
         return;
       }
       const clubSchedules = async () => {
@@ -2030,7 +2113,7 @@
         }));
         const available = lists.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
         if (!available.length && lists.length) {
-          throw new Error("Die Spiele konnten gerade nicht geladen werden.");
+          throw new Error(L("Die Spiele konnten gerade nicht geladen werden.", "The matches could not be loaded."));
         }
         return available.filter(entry => entry.matches.length);
       };
@@ -2072,7 +2155,7 @@
     const id = providerId(value);
     const isClub = tab === "verein";
     const label = isClub ? L("Verein", "Club") : L("Spieler", "Player");
-    if (!id) return showRouteMessage(label, "Dieser Link enthält keine gültige ID.", routePath("suche"));
+    if (!id) return showRouteMessage(label, L("Dieser Link enthält keine gültige ID.", "This link has no valid ID."), routePath("suche"));
     if (isClub && requestedPanel === "spiele" && clubScheduleView?.id === id && clubScheduleView.slot.isConnected) {
       return renderClubSchedule(clubScheduleView, selectedLeague, phaseKey, roundKey);
     }
@@ -2080,7 +2163,7 @@
     try {
       const { data } = await call("/v1/live/sportradar/profiles/" + (isClub ? "club/" : "player/") + id, {}, null);
       if (!activeView(revision)) return;
-      if (!data?.name) return showRouteMessage(label + " " + id, "Dieses Profil ist gerade nicht verfügbar.", routePath("suche"));
+      if (!data?.name) return showRouteMessage(label + " " + id, L("Dieses Profil ist gerade nicht verfügbar.", "This profile is not available right now."), routePath("suche"));
       const panel = clubPanels.some(([key]) => key === requestedPanel) ? requestedPanel : "uebersicht";
       let content = "";
       if (isClub) {
@@ -2148,13 +2231,13 @@
 
   async function showPlans() {
     const revision = ++viewRevision;
-    view.innerHTML = '<section class="page-section"><h1>Tarife und Credits</h1><p role="status">Tarife werden geladen.</p></section>';
+    view.innerHTML = '<section class="page-section"><h1>' + L("Tarife und Credits", "Plans and credits") + '</h1><p role="status">' + L("Tarife werden geladen.", "Loading plans.") + '</p></section>';
     if (state.session) await loadAccount();
     if (!activeView(revision)) return;
     const query = new URLSearchParams(location.search);
     const purchase = query.get("kauf");
     const canceled = query.get("vorgang");
-    renderPlans(purchase === "abgebrochen" ? "Der Kauf wurde abgebrochen." : "");
+    renderPlans(purchase === "abgebrochen" ? L("Der Kauf wurde abgebrochen.", "The purchase was cancelled.") : "");
     if (state.session && checkoutId.test(purchase || "")) {
       void confirmCheckout(purchase, revision);
     } else if (state.session && purchase === "abgebrochen" && checkoutId.test(canceled || "")) {
@@ -2171,36 +2254,37 @@
       return `<button class="${style}" type="button" ${enabled ? `data-web-purchase="${id}"` : 'disabled aria-describedby="shop-availability"'}>${label}</button>`;
     };
     const plans = [
-      ["Free", 0, 0, 12, "Mit Werbung"],
-      ["Pro", 699, 6999, 75, "Werbefrei · Deep Search"],
-      ["Elite", 1199, 11999, 150, "Werbefrei · Deep Search"],
+      ["Free", 0, 0, 12, L("Mit Werbung", "With ads")],
+      ["Pro", 699, 6999, 75, L("Werbefrei · Deep Search", "Ad-free · Deep Search")],
+      ["Elite", 1199, 11999, 150, L("Werbefrei · Deep Search", "Ad-free · Deep Search")],
     ];
     const packs = [[15, 249], [40, 499], [100, 1099]];
-    const price = cents => (cents / 100).toLocaleString("de-DE", {
+    const price = cents => (cents / 100).toLocaleString(uiLang === "en" ? "en-GB" : "de-DE", {
       style: "currency", currency: "EUR", minimumFractionDigits: cents ? 2 : 0,
     });
-    view.innerHTML = `<section class="page-section"><h1>Tarife und Credits</h1>
-      ${Number.isFinite(remaining) ? `<p class="balance"><strong>${remaining.toLocaleString("de-DE")} Credits verfügbar</strong></p>` : ""}
-      ${!state.session ? '<p id="shop-availability" class="shop-availability"><a data-route href="/profil/?weiter=tarife">Anmelden</a>, um die Kaufoptionen für dein Konto zu sehen.</p>' :
-        !products.size ? '<p id="shop-availability" class="shop-availability">Webkäufe sind noch nicht freigeschaltet. Die Kaufbuttons werden mit der Freigabe des Stripe-Checkouts aktiv.</p>' :
-        !canSubscribe ? '<p id="shop-availability" class="shop-availability">Du hast bereits ein Abo. Änderungen nimmst du beim jeweiligen Anbieter vor.</p>' :
-        '<p id="shop-availability" class="shop-availability">Käufe werden deinem Goalavo-Konto gutgeschrieben und sind auch in der App verfügbar.</p>'}
-      ${web?.mode === "test" ? '<p class="banner">Stripe-Testmodus. Verwende eine Testkarte.</p>' : ""}
+    const moneyLocale = uiLang === "en" ? "en-GB" : "de-DE";
+    view.innerHTML = `<section class="page-section"><h1>${L("Tarife und Credits", "Plans and credits")}</h1>
+      ${Number.isFinite(remaining) ? `<p class="balance"><strong>${remaining.toLocaleString(moneyLocale)} ${L("Credits verfügbar", "credits available")}</strong></p>` : ""}
+      ${!state.session ? `<p id="shop-availability" class="shop-availability"><a data-route href="/profil/?weiter=tarife">${L("Anmelden", "Sign in")}</a>, ${L("um die Kaufoptionen für dein Konto zu sehen.", "to see the purchase options for your account.")}</p>` :
+        !products.size ? `<p id="shop-availability" class="shop-availability">${L("Webkäufe sind noch nicht freigeschaltet. Die Kaufbuttons werden mit der Freigabe des Stripe-Checkouts aktiv.", "Web purchases are not switched on yet. The buy buttons turn on when Stripe checkout is approved.")}</p>` :
+        !canSubscribe ? `<p id="shop-availability" class="shop-availability">${L("Du hast bereits ein Abo. Änderungen nimmst du beim jeweiligen Anbieter vor.", "You already have a subscription. Change it with the provider.")}</p>` :
+        `<p id="shop-availability" class="shop-availability">${L("Käufe werden deinem Goalavo-Konto gutgeschrieben und sind auch in der App verfügbar.", "Purchases are added to your Goalavo account and are also available in the app.")}</p>`}
+      ${web?.mode === "test" ? `<p class="banner">${L("Stripe-Testmodus. Verwende eine Testkarte.", "Stripe test mode. Use a test card.")}</p>` : ""}
       <p class="payment-status" id="payment-status" role="status">${esc(notice)}</p>
       <div class="plans-grid">${plans.map(([name, monthly, yearly, credits, ads]) => {
         const active = name.toLowerCase() === state.session?.profile?.plan;
         const key = name.toLowerCase();
         return `<article class="plan-card${active ? " active-plan" : ""}"><h2>${name}</h2>
-          ${active ? '<p class="plan-current">Dein Tarif</p>' : ""}
-          <p class="plan-price">${price(monthly)} <small>pro Monat</small></p>${yearly ? `<p>${price(yearly)} im Jahr</p>` : ""}
-          <p>${credits} Credits im Monat · ${ads}</p>
-          ${monthly ? `<div class="plan-actions">${buyButton(key + "-monthly", monthly, "Monatsabo wählen", "primary", canSubscribe)}
-            ${buyButton(key + "-annual", yearly, "Jahresabo wählen", "favorite-button", canSubscribe)}</div>` : ""}</article>`;
+          ${active ? `<p class="plan-current">${L("Dein Tarif", "Your plan")}</p>` : ""}
+          <p class="plan-price">${price(monthly)} <small>${L("pro Monat", "per month")}</small></p>${yearly ? `<p>${price(yearly)} ${L("im Jahr", "per year")}</p>` : ""}
+          <p>${credits} ${L("Credits im Monat", "credits a month")} · ${ads}</p>
+          ${monthly ? `<div class="plan-actions">${buyButton(key + "-monthly", monthly, L("Monatsabo wählen", "Choose monthly"), "primary", canSubscribe)}
+            ${buyButton(key + "-annual", yearly, L("Jahresabo wählen", "Choose yearly"), "favorite-button", canSubscribe)}</div>` : ""}</article>`;
       }).join("")}</div>
-      <h2>Credits nachkaufen</h2>
+      <h2>${L("Credits nachkaufen", "Buy credits")}</h2>
       <div class="plans-grid">${packs.map(([credits, cents]) => `<article class="plan-card credit-pack"><h3>${credits} Credits</h3>
-        <p class="plan-price">${price(cents)}</p>${buyButton("credits_" + credits, cents, credits + " Credits kaufen")}</article>`).join("")}</div>
-      ${web?.canManage ? '<p><button class="favorite-button" type="button" data-web-portal>Web-Abo und Rechnungen verwalten</button></p>' : ""}
+        <p class="plan-price">${price(cents)}</p>${buyButton("credits_" + credits, cents, L(credits + " Credits kaufen", "Buy " + credits + " credits"))}</article>`).join("")}</div>
+      ${web?.canManage ? `<p><button class="favorite-button" type="button" data-web-portal>${L("Web-Abo und Rechnungen verwalten", "Manage web subscription and invoices")}</button></p>` : ""}
     </section>`;
   }
   async function beginCheckout(button) {
@@ -2210,7 +2294,7 @@
     if (!state.session?.token || button.disabled) return;
     const status = view.querySelector("#payment-status");
     for (const control of controls) control.disabled = true;
-    status.textContent = "Stripe wird geöffnet.";
+    status.textContent = L("Stripe wird geöffnet.", "Opening Stripe.");
     try {
       if (productId && !checkoutRequests.has(productId)) checkoutRequests.set(productId, crypto.randomUUID());
       const { url } = await call(productId ? "/v1/account/web-checkout" : "/v1/account/web-billing-portal", {
@@ -2220,7 +2304,7 @@
       if (!activeView(revision)) return;
       const target = httpsUrl(url);
       if (target?.host !== (productId ? "checkout.stripe.com" : "billing.stripe.com")) {
-        throw new Error("Stripe ist gerade nicht verfügbar.");
+        throw new Error(L("Stripe ist gerade nicht verfügbar.", "Stripe is not available right now."));
       }
       location.assign(target.href);
     } catch (error) {
@@ -2234,19 +2318,19 @@
     if (!activeView(revision)) return;
     const status = view.querySelector("#payment-status");
     if (!status) return;
-    status.textContent = "Zahlungsbestätigung wird geprüft.";
+    status.textContent = L("Zahlungsbestätigung wird geprüft.", "Checking the payment.");
     try {
       const purchase = await call("/v1/account/web-checkout/" + id);
       if (!activeView(revision)) return;
       if (purchase.status === "confirmed") {
         await loadAccount();
-        if (activeView(revision)) renderPlans("Zahlung bestätigt. Dein Goalavo-Konto wurde aktualisiert.");
+        if (activeView(revision)) renderPlans(L("Zahlung bestätigt. Dein Goalavo-Konto wurde aktualisiert.", "Payment confirmed. Your Goalavo account was updated."));
       } else if (purchase.status === "expired") {
-        status.textContent = "Der Checkout ist abgelaufen.";
+        status.textContent = L("Der Checkout ist abgelaufen.", "The checkout has expired.");
       } else if (attempts < 5) {
         setTimeout(() => void confirmCheckout(id, revision, attempts + 1), 2000);
       } else {
-        status.textContent = "Die Bestätigung steht noch aus. Lade diese Seite später erneut.";
+        status.textContent = L("Die Bestätigung steht noch aus. Lade diese Seite später erneut.", "Confirmation is still pending. Reload this page later.");
       }
     } catch (error) {
       if (activeView(revision)) status.textContent = error.message;
@@ -2566,12 +2650,12 @@
         const [endpoint, field] = accountField;
         const profile = await call("/v1/account/" + endpoint, { method: "PATCH", body: JSON.stringify({ [field]: value }) }, session.token);
         if (!current() || state.session !== session) return;
-        if (!profile?.id) throw new Error("Die Kontoeinstellung konnte nicht gespeichert werden.");
+        if (!profile?.id) throw new Error(L("Die Kontoeinstellung konnte nicht gespeichert werden.", "The account setting could not be saved."));
         session.profile = { ...session.profile, [field]: profile[field] };
         state.accountRequest = null;
         try { localStorage.setItem("goalavo-session", JSON.stringify(session)); } catch {}
         applyAppearance();
-        if (status) status.textContent = "Kontoeinstellung gespeichert.";
+        if (status) status.textContent = L("Kontoeinstellung gespeichert.", "Account setting saved.");
         return;
       } catch (error) {
         control.value = currentSetting(key);
@@ -2585,9 +2669,9 @@
     applyAppearance();
     try {
       localStorage.setItem(settingsKey, JSON.stringify(settings));
-      if (status) status.textContent = "Einstellungen gespeichert.";
+      if (status) status.textContent = L("Einstellungen gespeichert.", "Settings saved.");
     } catch {
-      if (status) status.textContent = accountField && session?.token ? "Kontoeinstellung gespeichert." : "Die Änderung gilt bis zum Neuladen.";
+      if (status) status.textContent = accountField && session?.token ? L("Kontoeinstellung gespeichert.", "Account setting saved.") : L("Die Änderung gilt bis zum Neuladen.", "The change lasts until you reload.");
     }
   }
 
@@ -2598,13 +2682,13 @@
       return renderArticle();
     }
     const revision = ++viewRevision;
-    view.innerHTML = '<section class="page-section"><h1>News</h1><p role="status">Artikel wird geladen.</p></section>';
+    view.innerHTML = `<section class="page-section"><h1>News</h1><p role="status">${L("Artikel wird geladen.", "The article is loading.")}</p></section>`;
     try {
       const { data } = await call("/v1/news?language=" + newsLanguage(), {}, null);
       if (!activeView(revision)) return;
       state.article = (Array.isArray(data) ? data : []).find(article => article.id === id);
       if (state.article) return renderArticle();
-      showRouteMessage("News", "Diese Meldung ist im aktuellen Feed nicht verfügbar.", routePath("news"));
+      showRouteMessage("News", L("Diese Meldung ist im aktuellen Feed nicht verfügbar.", "This story is not in the current feed."), routePath("news"));
     } catch (error) {
       if (activeView(revision)) showRouteMessage("News", error.message, routePath("news"));
     }
@@ -2700,7 +2784,7 @@
       frame.style.height = Math.ceil(height) + "px";
     } else if (message?.method === "twttr.private.no_results") {
       const notice = document.createElement("p");
-      notice.textContent = "Die Vorschau ist nicht verfügbar. Du kannst den Originalpost über den Link öffnen.";
+      notice.textContent = L("Die Vorschau ist nicht verfügbar. Du kannst den Originalpost über den Link öffnen.", "The preview is not available. You can open the original post from the link.");
       frame.replaceWith(notice);
     }
   }, { signal });
@@ -2739,11 +2823,7 @@
     }
     const langButton = target.closest("[data-ui-lang]");
     if (langButton) {
-      const next = langButton.getAttribute("data-ui-lang") === "de" ? "de" : "en";
-      if (next !== uiLang) {
-        try { localStorage.setItem("goalavo-ui", next); } catch {}
-        location.reload();
-      }
+      setSiteLanguage(langButton.getAttribute("data-ui-lang") === "de" ? "de" : "en");
       return;
     }
     if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
@@ -2944,10 +3024,11 @@
     }
     const setting = event.target.dataset?.setting;
     if (event.target.id === "ui-language") {
-      const next = (event.target.dataset?.uiLang || event.target.value) === "en" ? "en" : "de";
-      if (next === uiLang) return;
-      try { localStorage.setItem("goalavo-ui", next); } catch {}
-      location.reload();
+      setSiteLanguage(event.target.value === "de" ? "de" : "en");
+      return;
+    }
+    if (setting === "language" && (event.target.value === "en" || event.target.value === "de")) {
+      setSiteLanguage(event.target.value);
       return;
     }
     if (setting) return saveSetting(event.target);
@@ -3012,7 +3093,7 @@
       const data = Object.fromEntries(new FormData(event.target));
       const mode = event.submitter?.value || "login";
       if (mode === "register" && !String(data.displayName || "").trim()) {
-        state.error = "Zum Registrieren fehlt noch der Name.";
+        state.error = L("Zum Registrieren fehlt noch der Name.", "A name is still missing to register.");
         return showAccount();
       }
       const payload = mode === "login"
