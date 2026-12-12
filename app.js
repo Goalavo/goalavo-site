@@ -1877,7 +1877,7 @@
     const tables = [...domestic, ...direct];
     const competitions = [...tables];
     if (previousId && !competitions.some(entry => entry.id === previousId)) {
-      competitions.push({ id: previousId, name: recent?.name, kind: recent?.kind, year, groups: [] });
+      competitions.push({ id: previousId, name: recent?.name, kind: recent?.kind, image: recent?.image, country: recent?.country, year, groups: [] });
     }
     const nationalCups = catalog.filter(entry => entry.kind === "cup" && entry.country === club.country &&
       featured.some(([country, name]) => country === entry.country && name === entry.name) &&
