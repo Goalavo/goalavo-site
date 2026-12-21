@@ -2807,8 +2807,8 @@
             <input class="verify-code" name="code" inputmode="numeric" autocomplete="one-time-code" minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="········" aria-label="${L("Bestätigungscode", "Confirmation code")}" required>
             <button class="primary" type="submit">${L("E-Mail bestätigen", "Confirm email")}</button>
           </form>
-          <button type="button" class="verify-resend" id="email-verify-send">${L("Code erneut senden", "Send the code again")}</button>
-        </section>` : ""}
+        </section>
+        <p class="verify-again"><button type="button" class="verify-resend" id="email-verify-send">${L("Code erneut senden", "Send the code again")}</button></p>` : ""}
         <p>${L("Tarif", "Plan")} ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} ${L("von", "of")} ${esc(credits.monthly)} ${L("Credits übrig", "credits left")}` : ""}</p>
         <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
         ${isAdmin() ? `<p><a class="primary" data-route href="/admin/">Admin</a></p>` : ""}

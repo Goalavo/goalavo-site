@@ -1171,7 +1171,7 @@ footer a:hover { text-decoration: underline; }
 .goalavo .verify-box {
   display: grid;
   gap: 10px;
-  margin: 16px 0 18px;
+  margin: 16px 0 6px;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1200,10 +1200,13 @@ footer a:hover { text-decoration: underline; }
   border-color: var(--green);
 }
 .goalavo .verify-form .primary { width: 100%; }
+.goalavo .verify-again { margin: 22px 0 26px; text-align: center; }
 .goalavo .verify-resend {
-  justify-self: center;
-  min-height: 36px;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
   border: 0;
   background: transparent;
   color: var(--green);
