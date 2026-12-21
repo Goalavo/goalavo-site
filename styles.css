@@ -1129,6 +1129,7 @@ footer a:hover { text-decoration: underline; }
 }
 .goalavo .auth-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .goalavo .auth { display: grid; gap: 10px; justify-items: start; }
+.goalavo .auth[hidden] { display: none; }
 .goalavo .auth input {
   width: min(100%, 420px);
   min-height: 46px;
