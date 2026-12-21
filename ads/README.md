@@ -8,7 +8,7 @@ Solange bei `adsense.client` und `adsense.slots.feed` in [ads.json](../ads.json)
 
 ## Google AdSense, nach der Anmeldung
 
-1. Auf [adsense.google.com](https://www.google.com/adsense/) mit dem Goalavo-Konto anmelden. Impressum, Datenschutz und die Anleitungen unter `/anleitung/` stehen schon.
+1. Auf [adsense.google.com](https://www.google.com/adsense/) mit dem Goalavo-Konto anmelden. Impressum und Datenschutz stehen schon.
 2. Auto ads, Anker und Vignette ausschalten. Den allgemeinen AdSense-Code nicht in den Kopf der Website setzen.
 3. Einen Anzeigenblock für den Artikel anlegen. Die Slot-ID ist die Zahl im Code, zum Beispiel `1234567890`.
 4. In `ads.json` eintragen: `client` ist `ca-pub-` plus die Publisher-ID. `slots.feed` ist die Zahl. `slots.left`, `slots.right` und `slots.board` bleiben leer.
