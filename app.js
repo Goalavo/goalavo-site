@@ -2557,24 +2557,58 @@
   try {
     if (initialSession) state.onboarding = JSON.parse(sessionStorage.getItem("goalavo-onboarding") || "null");
   } catch { state.onboarding = null; }
-  function countryFlag(code, country) {
+  const countryIso = {
+    albania: "AL", algeria: "DZ", andorra: "AD", angola: "AO", antiguaandbarbuda: "AG", argentina: "AR",
+    armenia: "AM", aruba: "AW", australia: "AU", austria: "AT", azerbaijan: "AZ", azerbaijian: "AZ",
+    bahrain: "BH", bangladesh: "BD", barbados: "BB", belarus: "BY", belgium: "BE", belize: "BZ",
+    benin: "BJ", bermuda: "BM", bhutan: "BT", bolivia: "BO", bosnia: "BA", bosniaandherzegovina: "BA",
+    botswana: "BW", brazil: "BR", bulgaria: "BG", burkinafaso: "BF", burundi: "BI", cambodia: "KH",
+    cameroon: "CM", canada: "CA", chile: "CL", china: "CN", chinesetaipei: "TW", colombia: "CO",
+    congo: "CG", congodr: "CD", costarica: "CR", croatia: "HR", cuba: "CU", curacao: "CW", cyprus: "CY",
+    czechrepublic: "CZ", czechia: "CZ", denmark: "DK", dominicanrepublic: "DO", ecuador: "EC", egypt: "EG",
+    elsalvador: "SV", estonia: "EE", eswatini: "SZ", ethiopia: "ET", faroeislands: "FO", fiji: "FJ",
+    finland: "FI", france: "FR", gabon: "GA", gambia: "GM", georgia: "GE", germany: "DE", ghana: "GH",
+    gibraltar: "GI", greece: "GR", grenada: "GD", guatemala: "GT", guinea: "GN", guineabissau: "GW",
+    guyana: "GY", haiti: "HT", honduras: "HN", hongkong: "HK", hungary: "HU", iceland: "IS", india: "IN",
+    indonesia: "ID", iran: "IR", iraq: "IQ", ireland: "IE", israel: "IL", italy: "IT", ivorycoast: "CI",
+    jamaica: "JM", japan: "JP", jordan: "JO", kazakhstan: "KZ", kenya: "KE", kuwait: "KW", kyrgyzstan: "KG",
+    laos: "LA", latvia: "LV", lebanon: "LB", lesotho: "LS", liberia: "LR", libya: "LY", liechtenstein: "LI",
+    lithuania: "LT", luxembourg: "LU", macao: "MO", macedonia: "MK", northmacedonia: "MK", madagascar: "MG",
+    malawi: "MW", malaysia: "MY", maldives: "MV", mali: "ML", malta: "MT", mauritania: "MR", mauritius: "MU",
+    mexico: "MX", moldova: "MD", mongolia: "MN", montenegro: "ME", morocco: "MA", mozambique: "MZ",
+    myanmar: "MM", namibia: "NA", nepal: "NP", netherlands: "NL", newzealand: "NZ", nicaragua: "NI",
+    nigeria: "NG", norway: "NO", oman: "OM", pakistan: "PK", palestine: "PS", panama: "PA", paraguay: "PY",
+    peru: "PE", philippines: "PH", poland: "PL", portugal: "PT", qatar: "QA", romania: "RO", russia: "RU",
+    rwanda: "RW", saudiarabia: "SA", senegal: "SN", serbia: "RS", singapore: "SG", slovakia: "SK",
+    slovenia: "SI", somalia: "SO", southafrica: "ZA", southkorea: "KR", spain: "ES", sudan: "SD",
+    suriname: "SR", sweden: "SE", switzerland: "CH", syria: "SY", tajikistan: "TJ", tanzania: "TZ",
+    thailand: "TH", togo: "TG", trinidadandtobago: "TT", tunisia: "TN", turkey: "TR", turkmenistan: "TM",
+    uganda: "UG", ukraine: "UA", unitedarabemirates: "AE", uruguay: "UY", usa: "US", unitedstates: "US",
+    uzbekistan: "UZ", venezuela: "VE", vietnam: "VN", yemen: "YE", zambia: "ZM", zimbabwe: "ZW",
+    kosovo: "XK",
+  };
+  function isoFromCountry(country, code) {
     const raw = String(code || "").toUpperCase();
-    if (!raw || raw === "WORLD" || country === "International" || country === "World" || country === "Europe") return "🌍";
-    const home = { "GB-ENG": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", EN: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", ENG: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "GB-SCT": "🏴󠁧󠁢󠁳󠁣󠁴󠁿", SQ: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", SCT: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "GB-WLS": "🏴󠁧󠁢󠁷󠁬󠁳󠁿", WA: "🏴󠁧󠁢󠁷󠁬󠁳󠁿", WLS: "🏴󠁧󠁢󠁷󠁬󠁳󠁿", "GB-NIR": "🇬🇧" };
-    if (home[raw]) return home[raw];
+    if (/^[A-Z]{2}$/.test(raw)) return raw;
+    const key = String(country || "").toLowerCase().replace(/[^a-z]/g, "");
+    return countryIso[key] || "";
+  }
+  function countryFlag(code, country) {
     if (country === "England") return "🏴󠁧󠁢󠁥󠁮󠁧󠁿";
     if (country === "Scotland") return "🏴󠁧󠁢󠁳󠁣󠁴󠁿";
     if (country === "Wales") return "🏴󠁧󠁢󠁷󠁬󠁳󠁿";
-    if (country === "Northern-Ireland") return "🇬🇧";
-    const iso = raw.slice(0, 2);
+    if (country === "Northern-Ireland" || country === "Northern Ireland") return "🇬🇧";
+    if (country === "International" || country === "World" || country === "Europe") return "🌍";
+    const iso = isoFromCountry(country, code);
+    if (iso === "XK") return "🇽🇰";
     if (!/^[A-Z]{2}$/.test(iso)) return "🏳️";
     return String.fromCodePoint(...[...iso].map((letter) => 127397 + letter.charCodeAt(0)));
   }
   function countryTitle(country, code) {
-    const home = { England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland" };
+    const home = { England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland", "Northern Ireland": "Nordirland" };
     if (uiLang === "de" && home[country]) return home[country];
-    const iso = String(code || "").toUpperCase().slice(0, 2);
-    if (/^[A-Z]{2}$/.test(iso) && iso !== "GB") {
+    const iso = isoFromCountry(country, code);
+    if (/^[A-Z]{2}$/.test(iso)) {
       try { return new Intl.DisplayNames([uiLang === "en" ? "en" : "de"], { type: "region" }).of(iso) || countryLabel(country); }
       catch { /* The stored country name is still readable. */ }
     }
@@ -2671,7 +2705,7 @@
     view.innerHTML = `<article class="article account-gate">
       <div class="onboard-bar">
         ${back ? `<button type="button" class="text" data-onboard-step="${back}">${L("Zurück", "Back")}</button>` : "<span></span>"}
-        ${next ? `<button type="button" class="text onboard-next" data-onboard-step="${next}">${L("Weiter", "Continue")}</button>` : "<span></span>"}
+        ${next ? `<button type="button" class="onboard-next" data-onboard-step="${next}">${L("Weiter", "Continue")}</button>` : "<span></span>"}
       </div>
       <h1>${title}</h1>
       <p class="muted">${hint}</p>
