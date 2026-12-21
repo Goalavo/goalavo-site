@@ -338,6 +338,10 @@
         if (raw === "Invalid password.") message = L("Das Passwort braucht mindestens 12 Zeichen.", "The password needs at least 12 characters.");
         else if (raw === "Invalid display name.") message = L("Bitte einen Namen eintragen.", "Please enter a name.");
         else if (raw === "Confirm your email before using credits.") message = L("Bestätige zuerst deine E-Mail. Den Code findest du im Postfach.", "Confirm your email first. The code is in your inbox.");
+        else if (raw === "Invalid verification code.") message = L("Der Code muss aus acht Ziffern bestehen.", "The code must be eight digits.");
+        else if (raw === "Verification code is invalid, expired or used. Request a new code.") message = L("Der Code ist falsch, abgelaufen oder schon benutzt. Fordere einen neuen an.", "The code is wrong, expired or already used. Request a new one.");
+        else if (raw === "Please wait before requesting another code.") message = L("Warte eine Minute, bevor du einen neuen Code anforderst.", "Wait a minute before requesting another code.");
+        else if (raw === "Could not send verification email.") message = L("Die E-Mail konnte gerade nicht gesendet werden.", "The email could not be sent just now.");
         else if (raw === "This email provider is not allowed.") message = L("Diese E-Mail-Adresse können wir nicht annehmen.", "We cannot accept this email address.");
         else if (typeof raw === "string" && raw.length < 180 && !raw.includes("<")) message = raw;
       } catch { /* keep the fallback */ }
@@ -2775,6 +2779,8 @@
       if (activeView(revision) && body) body.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`;
     }
   }
+  let verifyNote = "";
+  let verifyFailed = false;
   async function showAccount() {
     const revision = ++viewRevision;
     state.match = null;
@@ -2788,10 +2794,18 @@
     if (state.session && state.onboarding) return renderOnboarding(revision);
     const profile = state.session?.profile;
     const credits = state.overview?.credits;
+    const needsEmail = profile?.emailVerificationAvailable && !profile?.emailVerified;
     view.innerHTML = profile ? `<article class="article">
         <h1>${L("Mein Profil", "My profile")}</h1>
         <p><strong>${esc(profile.displayName || L("Konto", "Account"))}</strong></p>
         <p>${esc(profile.email || "")}</p>
+        ${needsEmail ? `<form class="auth" id="email-verify">
+          <p>${L("Gib den achtstelligen Code aus der E-Mail ein. Er gilt 15 Minuten.", "Enter the eight-digit code from the email. It is valid for 15 minutes.")}</p>
+          ${verifyNote ? `<p class="${verifyFailed ? "banner" : "muted"}" role="${verifyFailed ? "alert" : "status"}">${esc(verifyNote)}</p>` : ""}
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="${L("Bestätigungscode", "Confirmation code")}" required>
+          <button class="primary" type="submit">${L("E-Mail bestätigen", "Confirm email")}</button>
+        </form>
+        <button type="button" class="text" id="email-verify-send">${L("Code erneut senden", "Send the code again")}</button>` : ""}
         <p>${L("Tarif", "Plan")} ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} ${L("von", "of")} ${esc(credits.monthly)} ${L("Credits übrig", "credits left")}` : ""}</p>
         <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
         ${isAdmin() ? `<p><a class="primary" data-route href="/admin/">Admin</a></p>` : ""}
@@ -3266,6 +3280,21 @@
         });
       return;
     }
+    if (target.id === "email-verify-send") {
+      const token = state.session?.token;
+      if (!token) return;
+      target.disabled = true;
+      call("/v1/account/email-verification/send", { method: "POST" }, token).then(() => {
+        verifyFailed = false;
+        verifyNote = L("Ein neuer Code ist unterwegs.", "A new code is on the way.");
+        return showAccount();
+      }).catch((error) => {
+        verifyFailed = true;
+        verifyNote = error.message;
+        return showAccount();
+      });
+      return;
+    }
     if (target.id === "logout") {
       saveSession(null);
       state.overview = null;
@@ -3419,6 +3448,27 @@
           document.querySelector("#chat-question")?.focus({ preventScroll: true });
         }
       }
+    }
+    if (event.target.id === "email-verify") {
+      event.preventDefault();
+      const code = String(new FormData(event.target).get("code") || "").trim();
+      const token = state.session?.token;
+      if (!token || !/^\d{8}$/.test(code)) {
+        verifyFailed = true;
+        verifyNote = L("Der Code hat acht Ziffern.", "The code has eight digits.");
+        return showAccount();
+      }
+      call("/v1/account/email-verification/confirm", { method: "POST", body: JSON.stringify({ code }) }, token).then((updated) => {
+        rememberProfile(updated);
+        verifyFailed = false;
+        verifyNote = "";
+        return showAccount();
+      }).catch((error) => {
+        verifyFailed = true;
+        verifyNote = error.message;
+        return showAccount();
+      });
+      return;
     }
     if (event.target.id === "auth-login" || event.target.id === "auth-register") {
       event.preventDefault();
