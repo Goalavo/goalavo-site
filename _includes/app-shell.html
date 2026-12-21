@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fußball heute · Goalavo</title>
   <meta name="description" content="Spielstände, Tabellen und Nachrichten. Ohne Anmeldung.">
+  {% if page.robots == "noindex" %}<meta name="robots" content="noindex, follow">{% endif %}
   <meta name="theme-color" content="#F3EFE6">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script src="/cookie-consent.js?v=20261212b"></script>
+  <script src="/cookie-consent.js?v=20261221a"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=20261212b">
+  <link rel="stylesheet" href="/styles.css?v=20261221a">
   <script>
     try {
       var ui = localStorage.getItem("goalavo-ui");
@@ -59,6 +60,46 @@
       </div>
     </div>
   </header>
+  {% if page.url == "/spiele/" or page.url == "/spiele" %}
+  <section class="publisher-lede">
+    <div class="lede-de">
+      <h2>Was diese Liste ist</h2>
+      <p>Der Spieltag ist die Liste der angesetzten, laufenden und beendeten Partien. Die Minute bedeutet, dass gespielt wird. HZ ist die Halbzeit, Ende das Ergebnis nach neunzig Minuten, n. V. nach Verlängerung, n. E. nach Elfmeterschießen. Verlegt und abgesagt bleiben als Wort stehen, damit ein leeres Feld nicht wie ein 0:0 aussieht. Eine Zeile ist kein Kommentar und keine Quote.</p>
+      <p><a href="/anleitung/spieltag/">Den Spieltag lesen</a> · <a href="/anleitung/">Alle Erklärungen</a></p>
+    </div>
+    <div class="lede-en">
+      <h2>What this list is</h2>
+      <p>The matchday is the list of scheduled, live and finished matches. A minute means the match is being played. HT is half-time, FT is the result after ninety minutes, AET is after extra time, Pens is after a penalty shoot-out. Postponed and cancelled stay as words, so an empty field does not look like 0-0. A row is not a commentary and not a price.</p>
+      <p><a href="/en/guide/matches/">Reading a matchday</a> · <a href="/en/guide/">All guides</a></p>
+    </div>
+  </section>
+  {% elsif page.url == "/news/" %}
+  <section class="publisher-lede">
+    <div class="lede-de">
+      <h2>Was eine Meldung ist</h2>
+      <p>News ist ein Text mit einer Quelle, kein zweiter Spielstand. Top ist der allgemeine Strang. Persönlich und Verein filtern auf gespeicherte Klubs und brauchen ein Konto. Transfers sammelt Wechselmeldungen. Ein Gerücht ist gekennzeichnet. Dieselbe Geschichte aus zwei Konten soll nicht zweimal im Strang liegen. Eine Meldung ist keine Wett-Empfehlung.</p>
+      <p><a href="/anleitung/nachrichten/">Nachrichten lesen</a> · <a href="/anleitung/">Alle Erklärungen</a></p>
+    </div>
+    <div class="lede-en">
+      <h2>What a story is</h2>
+      <p>News is a text with a source, not a second score. Top is the general feed. Personal and Club filter to saved clubs and need an account. Transfers collects transfer reports. A rumor is marked. The same story from two accounts should not appear twice. A story is not a betting tip.</p>
+      <p><a href="/en/guide/news/">How the news works</a> · <a href="/en/guide/">All guides</a></p>
+    </div>
+  </section>
+  {% elsif page.url == "/live/" %}
+  <section class="publisher-lede">
+    <div class="lede-de">
+      <h2>Was Live bedeutet</h2>
+      <p>Live zeigt nur Partien, die gerade laufen. Die Zahl ist die Spielminute, HZ die Pause. Ein Spiel, das noch nicht angepfiffen ist oder schon beendet wurde, steht hier nicht. Das Ergebnis nach Abpfiff findest du am Spieltag des jeweiligen Datums. Es gibt keine Übertragung.</p>
+      <p><a href="/anleitung/spielstatus/">Spielstatus lesen</a> · <a href="/anleitung/">Alle Erklärungen</a></p>
+    </div>
+    <div class="lede-en">
+      <h2>What Live means</h2>
+      <p>Live shows only matches that are being played now. The number is the minute, HT is the break. A match that has not kicked off, or that has already finished, is not here. The result after the whistle is on the matchday of that date. There is no broadcast.</p>
+      <p><a href="/en/guide/status/">Reading a match status</a> · <a href="/en/guide/">All guides</a></p>
+    </div>
+  </section>
+  {% endif %}
   <div class="page-layout">
     <aside class="ad-rail ad-rail-left" data-ad-rail="left" aria-label="Werbeplatz links" hidden></aside>
     <main id="view">
@@ -72,8 +113,8 @@
   </div>
   <footer>
     <p data-footer="legal"><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a></p>
-    <p data-footer="guides"><a href="/anleitung/spieltag/">Spieltag lesen</a> · <a href="/anleitung/tabelle/">Tabelle lesen</a> · <a href="/anleitung/nachrichten/">Nachrichten</a></p>
+    <p data-footer="guides"><a href="/">Start</a> · <a href="/anleitung/">Erklärungen</a> · <a href="/anleitung/spieltag/">Spieltag lesen</a></p>
   </footer>
-  <script src="/app.js?v=20261212b"></script>
+  <script src="/app.js?v=20261221a"></script>
 </body>
 </html>

@@ -441,8 +441,8 @@
       ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
       : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
     const guides = uiLang === "en"
-      ? [["/en/guide/matches/", "Reading a matchday"], ["/en/guide/table/", "Reading a table"], ["/en/guide/news/", "How the news works"]]
-      : [["/anleitung/spieltag/", "Spieltag lesen"], ["/anleitung/tabelle/", "Tabelle lesen"], ["/anleitung/nachrichten/", "Nachrichten"]];
+      ? [["/", "Home"], ["/en/guide/", "Guides"], ["/en/guide/matches/", "Reading a matchday"]]
+      : [["/", "Start"], ["/anleitung/", "Erklärungen"], ["/anleitung/spieltag/", "Spieltag lesen"]];
     const footer = document.querySelector("footer");
     for (const [name, items] of [["legal", legal], ["guides", guides]]) {
       const row = footer?.querySelector(`[data-footer="${name}"]`);
@@ -741,9 +741,9 @@
       <p>${board
         ? L("Die Minute zeigt, dass ein Spiel läuft. HZ ist die Halbzeit, Ende das Ergebnis. Die Tabelle öffnest du über den Link am Ligennamen. Die Berichte stehen unter News. Eine Übertragung oder eine Wette steht hier nicht.", "The minute shows that a match is live. HT is half-time, FT is the result. Open the table from the link next to the league name. The reports are under News. There is no broadcast and no bet here.")
         : L("Eine Meldung ist ein Text mit Quelle. Gerüchte sind gekennzeichnet. Persönliche News brauchen ein Konto. Eine Empfehlung zum Wetten steht hier nicht.", "A story is a text with a source. Rumors are marked. Personal news needs an account. There is no betting tip here.")}</p>
-      <p><a href="${L("/anleitung/spieltag/", "/en/guide/matches/")}">${L("Spieltag lesen", "Reading a matchday")}</a>
-        · <a href="${L("/anleitung/tabelle/", "/en/guide/table/")}">${L("Tabelle lesen", "Reading a table")}</a>
-        · <a href="${L("/anleitung/nachrichten/", "/en/guide/news/")}">${L("Nachrichten", "News")}</a></p>
+      <p><a href="${L("/anleitung/", "/en/guide/")}">${L("Alle Erklärungen", "All guides")}</a>
+        · <a href="${L("/anleitung/spieltag/", "/en/guide/matches/")}">${L("Spieltag lesen", "Reading a matchday")}</a>
+        · <a href="${L("/anleitung/tabelle/", "/en/guide/table/")}">${L("Tabelle lesen", "Reading a table")}</a></p>
     </section>`;
   }
   function listShell() {

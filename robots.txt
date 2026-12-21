@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /suche/
+Disallow: /profil/
+Disallow: /einstellungen/
+Disallow: /admin/
+Disallow: /ai/
+Disallow: /tarife/
+Disallow: /home/
+Disallow: /spiel/
+Disallow: /spieler/
+Disallow: /verein/
+Disallow: /tabelle/
+Disallow: /konto-loeschen/
+Disallow: /en/konto-loeschen/
+
+Sitemap: https://goalavo.com/sitemap.xml

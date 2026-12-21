@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reading a table · Goalavo</title>
-  <meta name="description" content="Columns, points, form and coloured places in a Goalavo table.">
+  <meta name="description" content="Columns, points, goal difference, form and coloured zones in a Goalavo table.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261212b">
+  <link rel="stylesheet" href="/styles.css?v=20261221a">
 </head>
 <body>
   <header class="bar">
@@ -14,27 +14,25 @@
     <nav>
       <a href="/spiele/">Matches</a>
       <a href="/news/">News</a>
-      <a href="/en/guide/matches/">Matchday</a>
-      <a href="/en/guide/table/" aria-current="page">Table</a>
-      <a href="/en/guide/news/">News guide</a>
+      <a href="/en/guide/">Guides</a>
+      <a href="/anleitung/">Deutsch</a>
     </nav>
   </header>
   <main>
     <h1>Reading a table</h1>
-    <p>A table on Goalavo is the state of one season in one competition. It comes from the sports-data source. Goalavo does not calculate a second table of its own. If no table is available for a choice, the page says so. It does not invent a place.</p>
+    <p>A table on Goalavo is the state of a season in a competition that is kept in points. It comes from the sports-data source. Goalavo does not recalculate the ranking, and it does not move a club up because a match has not been entered yet. If a selection has no table, the page says so.</p>
     <h2>The columns</h2>
-    <p>From left to right: the place, the club, P for matches played, W for wins, D for draws, L for losses, GD for goal difference, Pts for points, then form. Form is the latest results as single letters, five at most. In German the same columns are Sp, S, U, N, Diff and Pkt. Wins, draws and losses hide on a narrow screen so the place and the points stay readable.</p>
-    <p>The club name opens the club page. Points are bold because they decide the place. The difference is goals for minus goals against. A club that belongs to the match you have open is marked in the row, so you can find it in a long list.</p>
-    <h2>Colours and more than one group</h2>
-    <p>A coloured place is not decoration. The colour belongs to a zone, such as a championship round, a relegation round, or another split the source sends for that competition. The legend under the table uses the same colours. A place with no colour has no zone attached to it.</p>
-    <p>Some competitions have several groups. Each group is its own table with its own heading. You change the season at the top. A cup that has no useful points list shows the matches or the bracket instead, once the ties are there.</p>
-    <h2>What the table is not</h2>
-    <p>The table is the current standings, not a tip for the next match. It does not say who will be promoted unless the source already names that as a zone. An internal competition id in the address is only the source's key. You do not need it to read the table.</p>
-    <p>You reach a table from the league name on the matchday, or from search. The matchday guide and the news guide are separate pages.</p>
-    <p><a href="/en/guide/matches/">Reading a matchday</a> · <a href="/en/guide/news/">How the news works</a> · <a href="/spiele/">Today's matches</a></p>
+    <p>From left to right are the rank, the club, matches played, wins, draws, losses, goal difference, points and form. In English the short columns are P, W, D, L, GD and Pts. In German the same columns are Sp, S, U, N, Diff and Pkt. The meaning is the same. P is the number of matches that have been counted, not the number still to play.</p>
+    <p>A win is three points, a draw is one, a defeat is none. The points are in bold because they decide the rank. Goal difference is goals scored minus goals conceded. Twelve scored and eight conceded is a difference of plus four. Eight scored and twelve conceded is minus four. A better difference is not an extra point. It matters when two clubs have the same points, and only in the way the source keeps it for that competition.</p>
+    <p>Form shows the last results as single letters, five at most, the latest at the end of the row. On a narrow screen W, D and L disappear. Rank, club, difference and points stay, because otherwise the row no longer fits the width. The missing columns are not deleted. They are only hidden on the narrow screen.</p>
+    <h2>Rank, zone, group</h2>
+    <p>The club name opens the club page. A club that belongs to the match you have open is marked in the row, so you can find it in a long list. A coloured rank is a zone. For some ranks the source names a section, such as a title group, a relegation group, or another name that competition uses. Under the table the legend repeats the same colours and the same names. If a rank has no colour, no zone was reported. The colour is not a forecast of who will be there at the end of the season.</p>
+    <p>Some competitions are several groups. Each group is its own table with its own heading. Points from one group do not move into the next. You change the season at the top. The year is the year the season starts. A 2026/27 season carries 2026.</p>
+    <h2>What is not a table</h2>
+    <p>A cup without a points competition does not get an invented table. The matches or the bracket are there instead. The difference is under <a href="/en/guide/cups/">League and cup</a>. The table also does not say who wins the next match. It is the record so far. You reach it from the league name on the <a href="/en/guide/matches/">matchday</a>, or from search.</p>
+    <p><a href="/en/guide/">All guides</a> · <a href="/spiele/">Today's matches</a></p>
+
   </main>
-  <footer>
-    <p><a href="/spiele/">Matches</a> · <a href="/en/impressum/">Legal notice</a> · <a href="/en/datenschutz/">Privacy</a> · <a href="/anleitung/tabelle/">Deutsch</a></p>
-  </footer>
+  <footer><p><a href="/spiele/">Matches</a> · <a href="/en/guide/">Guides</a> · <a href="/en/impressum/">Legal notice</a> · <a href="/en/datenschutz/">Privacy</a> · <a href="/anleitung/">Deutsch</a></p></footer>
 </body>
 </html>

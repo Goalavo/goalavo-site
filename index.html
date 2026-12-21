@@ -1,3 +1,54 @@
----
----
-{% include app-shell.html %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goalavo · Spieltag, Tabelle und Nachrichten lesen</title>
+  <meta name="description" content="Goalavo zeigt Fußballspiele, Tabellen und Meldungen und erklärt, wie man einen Spielstand liest. Ohne Übertragung und ohne Wettempfehlung.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css?v=20261221a">
+</head>
+<body>
+  <header class="bar">
+    <a class="mark" href="/spiele/">GOALAVO</a>
+    <nav>
+      <a href="/spiele/">Spiele</a>
+      <a href="/news/">News</a>
+      <a href="/anleitung/">Erklärungen</a>
+      <a href="/en/">English</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Fußball lesen, ohne die Partie zu bewerten</h1>
+    <p>Goalavo ist eine Seite für den Spieltag. Sie zeigt, welche Partie angesetzt ist, welche läuft und welches Ergebnis feststeht. Daneben stehen die Tabelle der Saison und Meldungen mit einer Quelle. Die Seite überträgt das Spiel nicht. Sie sagt auch nicht, wer gewinnen sollte.</p>
+    <p><a class="reading-cta" href="/spiele/">Zum Spieltag</a></p>
+    <h2>Was eine Zeile bedeutet</h2>
+    <p>Solange noch nicht angepfiffen wurde, steht in der Zeile die Anstoßzeit. Läuft das Spiel, ersetzt die Minute die Uhr. HZ ist die Halbzeitpause. Ende ist das Ergebnis nach der regulären Spielzeit. n. V. heißt nach Verlängerung, n. E. nach Elfmeterschießen. Wird eine Partie verlegt oder abgesagt, bleibt genau dieses Wort stehen. Ein leeres Feld wäre leicht mit einem 0:0 zu verwechseln, deshalb gibt es keins.</p>
+    <p>Die ganze Zeile öffnet das Spiel. Dort stehen, sobald die Datenquelle sie liefert, die Aufstellung, der Verlauf mit Toren, Karten und Wechseln und die Zahlen beider Mannschaften. Fehlt etwas, bleibt die Stelle leer. Goalavo füllt sie nicht mit einer Schätzung.</p>
+    <p>Oben auf dem Spieltag steht das Datum. Heute ist markiert. Ein Schritt zurück oder voraus zeigt die Spiele eines anderen Tags. Zwei Schalter teilen die Liste. Topspiele hält die bekannten Ligen. Alle Ligen öffnet den Rest, der an diesem Tag im Bestand liegt. Eine Liga ist zugeklappt, bis du sie aufmachst. Die Zahl daneben ist die Anzahl der Spiele dieser Liga an diesem Tag.</p>
+    <h2>Tabelle, Pokal und Meldung</h2>
+    <p>Der Name einer Liga führt zu ihrer Tabelle. Der Platz folgt den Punkten. Drei Punkte gibt es für einen Sieg, einen für ein Unentschieden, keinen für eine Niederlage. Die Tordifferenz ist die Differenz aus geschossenen und kassierten Toren. Ein Verein mit 40:20 hat die Differenz plus 20, einer mit 20:40 die Differenz minus 20. Bei gleichem Punktestand entscheidet die Quelle über die weitere Reihenfolge, nicht eine eigene Rechnung auf dieser Seite.</p>
+    <p>Ein farbiger Platz gehört zu einer Zone, etwa einer Meister- oder Abstiegsrunde, und die Legende unter der Tabelle nennt dieselbe Farbe noch einmal beim Namen. Hat ein Platz keine Farbe, ist für ihn keine Zone gemeldet. Die Form rechts außen zeigt die letzten Ergebnisse als einzelne Buchstaben, höchstens fünf. Auf einem schmalen Bildschirm verschwinden die Spalten für Siege, Unentschieden und Niederlagen, damit Platz und Punkte lesbar bleiben.</p>
+    <p>Ein Pokal hat oft keine sinnvolle Punktliste. Dann zeigt Goalavo die Spiele oder den Turnierbaum, statt eine Tabelle zu erfinden. Eine Gruppenphase in einem Pokal bleibt eine Tabelle, weil dort wirklich Punkte gezählt werden. Die K.-o.-Runde danach nicht.</p>
+    <p>Eine Meldung unter News ist ein Text mit einer Herkunft. Oft ist das ein Beitrag auf X, und der Originalbeitrag lässt sich öffnen. Ein Gerücht ist als Gerücht gekennzeichnet und lässt sich in den Einstellungen ausblenden. Dieselbe Geschichte, die zwei Konten posten, soll nicht zweimal im Strang stehen. Kommentare unter den Texten gibt es nicht. Der Spielstand steht auf dem Spieltag, nicht noch einmal als Empfehlung neben dem Artikel.</p>
+    <h2>Die Erklärungen</h2>
+    <ul class="reading-list">
+      <li><a href="/anleitung/spieltag/">Den Spieltag lesen</a><p>Datum, Ligen, Anstoß, Minute und was die Zeile nicht tut.</p></li>
+      <li><a href="/anleitung/spielstatus/">Spielstatus</a><p>Halbzeit, Ende, Verlängerung, Elfmeterschießen, verlegt und abgesagt.</p></li>
+      <li><a href="/anleitung/tabelle/">Eine Tabelle lesen</a><p>Spalten, Punkte, Form und die Farben der Zonen.</p></li>
+      <li><a href="/anleitung/pokal/">Liga und Pokal</a><p>Warum ein Pokal keine erfundene Punktliste bekommt.</p></li>
+      <li><a href="/anleitung/aufstellung/">Aufstellung und Verlauf</a><p>Startelf, Trainer, Wechsel und wem ein Tor gutgeschrieben wird.</p></li>
+      <li><a href="/anleitung/nachrichten/">Nachrichten</a><p>Top, Persönlich, Verein, Transfers, Quelle und Gerücht.</p></li>
+      <li><a href="/anleitung/favoriten/">Favoriten</a><p>Was ein gespeicherter Verein auf dem Spieltag und in den News ändert.</p></li>
+    </ul>
+    <p><a href="/anleitung/">Alle Erklärungen auf einer Seite</a></p>
+    <h2>Was absichtlich fehlt</h2>
+    <p>Es gibt keine bewegten Bilder aus dem Stadion und keinen Kommentar, der die Partie nacherzählt. Es gibt keine Quote und keine Empfehlung, auf ein Ergebnis zu setzen. Wer die Zahlen der laufenden Saison sucht, findet sie in der Tabelle und auf der Spielseite. Wer eine Meldung sucht, findet sie unter News, mit dem Link zur Quelle.</p>
+    <p>Ein Konto brauchst du für den Spieltag nicht. Mit einem Konto lassen sich Vereine speichern. Unter Home stehen dann deren Spiele von heute, und unter News die Meldungen dazu. Eine Meldung zu einem gespeicherten Verein wird nicht doppelt geschickt, wenn zwei Konten dieselbe Geschichte posten. Die Suche oben nimmt einen Vereinsnamen, einen Spielernamen oder einen Ligannamen, mindestens zwei Zeichen.</p>
+    <p>Goalavo ist ein Angebot aus Stuttgart. Anbieter, Anschrift und Kontakt stehen im <a href="/impressum/">Impressum</a>. Der Umgang mit einem Konto steht in der <a href="/datenschutz/">Datenschutzerklärung</a>, die Nutzung in den <a href="/agb/">AGB</a>. Dieselbe Seite auf Englisch: <a href="/en/">Goalavo in English</a>.</p>
+  </main>
+  <footer>
+    <p><a href="/spiele/">Spiele</a> · <a href="/anleitung/">Erklärungen</a> · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a> · <a href="/en/">English</a></p>
+  </footer>
+</body>
+</html>
