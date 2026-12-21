@@ -1118,8 +1118,19 @@ footer a:hover { text-decoration: underline; }
   background: var(--paper);
 }
 .goalavo .composer .primary { min-width: 106px; }
+.goalavo .auth-tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+.goalavo .auth-tabs button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 650;
+}
+.goalavo .auth-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.goalavo .auth { display: grid; gap: 10px; justify-items: start; }
 .goalavo .auth input {
-  width: 100%;
+  width: min(100%, 420px);
   min-height: 46px;
   padding: 0 14px;
   border-radius: 14px;

@@ -169,6 +169,7 @@
     session: initialSession,
     overview: null,
     error: "",
+    authMode: "login",
     asking: false,
     accountRequest: null,
     favoriteRequest: null,
@@ -2568,12 +2569,20 @@
       </article>` : `<article class="article"><h1>${L("Konto", "Account")}</h1>
         <p class="muted">${L("Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.", "One account works in the app and here. The password needs at least 12 characters.")}</p>
         ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
-        <form class="auth" id="auth">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" role="tab" data-auth-mode="login" aria-selected="${state.authMode === "register" ? "false" : "true"}">${L("Anmelden", "Sign in")}</button>
+          <button type="button" role="tab" data-auth-mode="register" aria-selected="${state.authMode === "register" ? "true" : "false"}">${L("Registrieren", "Create account")}</button>
+        </div>
+        <form class="auth" id="auth-login" ${state.authMode === "register" ? "hidden" : ""}>
           <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
-          <input name="password" type="password" placeholder="${L("Passwort, mindestens 12 Zeichen", "Password, at least 12 characters")}" autocomplete="current-password" required minlength="12">
-          <input name="displayName" placeholder="${L("Name, nur für die Registrierung", "Name, only for registration")}" autocomplete="nickname" maxlength="60">
-          <button class="primary" name="mode" value="login">${L("Anmelden", "Sign in")}</button>
-          <button class="text" name="mode" value="register">${L("Registrieren", "Create account")}</button>
+          <input name="password" type="password" placeholder="${L("Passwort", "Password")}" autocomplete="current-password" required minlength="12">
+          <button class="primary" type="submit">${L("Anmelden", "Sign in")}</button>
+        </form>
+        <form class="auth" id="auth-register" ${state.authMode === "register" ? "" : "hidden"}>
+          <input name="displayName" placeholder="${L("Name", "Name")}" autocomplete="nickname" maxlength="60" required>
+          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
+          <input name="password" type="password" placeholder="${L("Passwort, mindestens 12 Zeichen", "Password, at least 12 characters")}" autocomplete="new-password" required minlength="12">
+          <button class="primary" type="submit">${L("Registrieren", "Create account")}</button>
         </form></article>`;
   }
 
@@ -2840,6 +2849,17 @@
       setSiteLanguage(langButton.getAttribute("data-ui-lang") === "de" ? "de" : "en");
       return;
     }
+    const authTab = target.closest("[data-auth-mode]");
+    if (authTab && view.contains(authTab)) {
+      state.authMode = authTab.getAttribute("data-auth-mode") === "register" ? "register" : "login";
+      state.error = "";
+      view.querySelector(".banner")?.remove();
+      for (const form of view.querySelectorAll("form.auth")) form.hidden = form.id !== "auth-" + state.authMode;
+      for (const button of view.querySelectorAll("[data-auth-mode]")) {
+        button.setAttribute("aria-selected", button.getAttribute("data-auth-mode") === state.authMode ? "true" : "false");
+      }
+      return;
+    }
     if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
     const link = target.closest("a[data-route]");
     if (link && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
@@ -3102,10 +3122,11 @@
         }
       }
     }
-    if (event.target.id === "auth") {
+    if (event.target.id === "auth-login" || event.target.id === "auth-register") {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.target));
-      const mode = event.submitter?.value || "login";
+      const mode = event.target.id === "auth-register" ? "register" : "login";
+      state.authMode = mode;
       if (mode === "register" && !String(data.displayName || "").trim()) {
         state.error = L("Zum Registrieren fehlt noch der Name.", "A name is still missing to register.");
         return showAccount();
