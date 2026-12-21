@@ -2557,13 +2557,29 @@
   try {
     if (initialSession) state.onboarding = JSON.parse(sessionStorage.getItem("goalavo-onboarding") || "null");
   } catch { state.onboarding = null; }
-  const countryFlags = {
-    Germany: "🇩🇪", England: "🇬🇧", Spain: "🇪🇸", Italy: "🇮🇹", France: "🇫🇷", Netherlands: "🇳🇱",
-    Portugal: "🇵🇹", Turkey: "🇹🇷", Belgium: "🇧🇪", Austria: "🇦🇹", Switzerland: "🇨🇭", Scotland: "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
-    Brazil: "🇧🇷", Argentina: "🇦🇷", Mexico: "🇲🇽", USA: "🇺🇸", "United-States": "🇺🇸", "Saudi-Arabia": "🇸🇦",
-    Japan: "🇯🇵", Poland: "🇵🇱", Greece: "🇬🇷", Croatia: "🇭🇷", World: "🌍", Europe: "🇪🇺", Egypt: "🇪🇬",
-    Albania: "🇦🇱", Algeria: "🇩🇿", Armenia: "🇦🇲", Azerbaijan: "🇦🇿", Australia: "🇦🇺", Bolivia: "🇧🇴",
-  };
+  function countryFlag(code, country) {
+    const raw = String(code || "").toUpperCase();
+    if (!raw || raw === "WORLD" || country === "International" || country === "World" || country === "Europe") return "🌍";
+    const home = { "GB-ENG": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", EN: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", ENG: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "GB-SCT": "🏴󠁧󠁢󠁳󠁣󠁴󠁿", SQ: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", SCT: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "GB-WLS": "🏴󠁧󠁢󠁷󠁬󠁳󠁿", WA: "🏴󠁧󠁢󠁷󠁬󠁳󠁿", WLS: "🏴󠁧󠁢󠁷󠁬󠁳󠁿", "GB-NIR": "🇬🇧" };
+    if (home[raw]) return home[raw];
+    if (country === "England") return "🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+    if (country === "Scotland") return "🏴󠁧󠁢󠁳󠁣󠁴󠁿";
+    if (country === "Wales") return "🏴󠁧󠁢󠁷󠁬󠁳󠁿";
+    if (country === "Northern-Ireland") return "🇬🇧";
+    const iso = raw.slice(0, 2);
+    if (!/^[A-Z]{2}$/.test(iso)) return "🏳️";
+    return String.fromCodePoint(...[...iso].map((letter) => 127397 + letter.charCodeAt(0)));
+  }
+  function countryTitle(country, code) {
+    const home = { England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland" };
+    if (uiLang === "de" && home[country]) return home[country];
+    const iso = String(code || "").toUpperCase().slice(0, 2);
+    if (/^[A-Z]{2}$/.test(iso) && iso !== "GB") {
+      try { return new Intl.DisplayNames([uiLang === "en" ? "en" : "de"], { type: "region" }).of(iso) || countryLabel(country); }
+      catch { /* The stored country name is still readable. */ }
+    }
+    return countryLabel(country);
+  }
   function rememberProfile(profile) {
     if (!profile?.id || !state.session) return;
     state.session.profile = profile;
@@ -2682,10 +2698,15 @@
         }
         const catalog = await competitionCatalog();
         if (!activeView(revision)) return;
-        const countries = [...new Set(catalog.map((entry) => entry.country).filter((name) => name && name !== "World" && name !== "Europe"))];
-        countries.sort((a, b) => countryLabel(a).localeCompare(countryLabel(b), uiLang === "en" ? "en" : "de"));
+        const codes = new Map();
+        for (const entry of catalog) {
+          if (!entry.country || codes.has(entry.country)) continue;
+          codes.set(entry.country, entry.countryCode || "");
+        }
+        const countries = [...codes.keys()].filter((name) => !["World", "Europe", "International", "Unbekannt"].includes(name));
+        countries.sort((a, b) => countryTitle(a, codes.get(a)).localeCompare(countryTitle(b, codes.get(b)), uiLang === "en" ? "en" : "de"));
         body.innerHTML = search + `<h2>${L("Länder", "Countries")}</h2>` + onboardRows(countries.map((name) =>
-          `<button type="button" data-onboard-${step === "national" ? "nation" : "country"}="${esc(name)}"><span class="flag-emoji" aria-hidden="true">${countryFlags[name] || "🏳️"}</span><span>${esc(countryLabel(name))}</span></button>`));
+          `<button type="button" data-onboard-${step === "national" ? "nation" : "country"}="${esc(name)}"><span class="flag-emoji" aria-hidden="true">${countryFlag(codes.get(name), name)}</span><span>${esc(countryTitle(name, codes.get(name)))}</span></button>`));
       } else if (step === "competition") {
         const catalog = await competitionCatalog();
         if (!activeView(revision)) return;
