@@ -440,15 +440,11 @@
     const legal = uiLang === "en"
       ? [["/en/impressum/", "Legal notice"], ["/en/datenschutz/", "Privacy"], ["/en/agb/", "Terms"]]
       : [["/impressum/", "Impressum"], ["/datenschutz/", "Datenschutz"], ["/agb/", "AGB"]];
-    const guides = uiLang === "en"
-      ? [["/", "Home"], ["/en/guide/", "Guides"], ["/en/guide/matches/", "Reading a matchday"]]
-      : [["/", "Start"], ["/anleitung/", "Erklärungen"], ["/anleitung/spieltag/", "Spieltag lesen"]];
     const footer = document.querySelector("footer");
-    for (const [name, items] of [["legal", legal], ["guides", guides]]) {
-      const row = footer?.querySelector(`[data-footer="${name}"]`);
-      if (!row) continue;
+    const row = footer?.querySelector('[data-footer="legal"]');
+    if (row) {
       const links = row.querySelectorAll("a");
-      items.forEach(([href, label], index) => {
+      legal.forEach(([href, label], index) => {
         const link = links[index];
         if (!link) return;
         link.href = href;
@@ -734,18 +730,6 @@
       </section>`;
     }).join("") : `<p class="empty">${state.tab === "live" ? L("Gerade läuft kein Spiel.", "No match is live.") : L("Für diesen Tag liegen keine Spiele vor.", "No matches on this day.")}</p>`;
   }
-  function guideNote(kind) {
-    const board = kind === "board";
-    return `<section class="reading-note">
-      <h2>${board ? L("Den Spieltag lesen", "Reading the matchday") : L("Was eine Meldung ist", "What a story is")}</h2>
-      <p>${board
-        ? L("Die Minute zeigt, dass ein Spiel läuft. HZ ist die Halbzeit, Ende das Ergebnis. Die Tabelle öffnest du über den Link am Ligennamen. Die Berichte stehen unter News. Eine Übertragung oder eine Wette steht hier nicht.", "The minute shows that a match is live. HT is half-time, FT is the result. Open the table from the link next to the league name. The reports are under News. There is no broadcast and no bet here.")
-        : L("Eine Meldung ist ein Text mit Quelle. Gerüchte sind gekennzeichnet. Persönliche News brauchen ein Konto. Eine Empfehlung zum Wetten steht hier nicht.", "A story is a text with a source. Rumors are marked. Personal news needs an account. There is no betting tip here.")}</p>
-      <p><a href="${L("/anleitung/", "/en/guide/")}">${L("Alle Erklärungen", "All guides")}</a>
-        · <a href="${L("/anleitung/spieltag/", "/en/guide/matches/")}">${L("Spieltag lesen", "Reading a matchday")}</a>
-        · <a href="${L("/anleitung/tabelle/", "/en/guide/table/")}">${L("Tabelle lesen", "Reading a table")}</a></p>
-    </section>`;
-  }
   function listShell() {
     const today = dayKey(new Date());
     const days = Array.from({ length: 7 }, (_, index) => shift(state.date, index - 3));
@@ -768,7 +752,6 @@
         </div>` : '<p class="muted" id="live-count" role="status"></p>'}
       </div>
       <div id="board"></div>
-      ${guideNote("board")}
       <aside class="board-ad" id="board-ad" hidden></aside>`;
     renderBoardAd();
     renderBoard();
@@ -851,7 +834,6 @@
       ${matchError.message ? `<p class="banner" role="alert">${esc(matchError.message)}</p>` : matches.length ?
         `<div class="home-fixtures">${matches.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff))).map(match => fixture(match)).join("")}</div>` :
         `<p>${L("Heute spielen deine gespeicherten Mannschaften nicht.", "None of your saved teams play today.")}</p>`}
-      ${guideNote("board")}
     </section>`;
   }
 
@@ -1275,7 +1257,6 @@
         ${!state.session?.token && ["personal", "club"].includes(state.newsCategory) && !loading ? `<button class="primary" type="button" id="to-account">${L("Anmelden", "Sign in")}</button>` : ""}
       </div>` : ""}
       ${feed ? `<div class="feed">${feed}</div>` : ""}
-      ${guideNote("news")}
     </section>`;
     if (focus) view.querySelector(`[data-news-category="${focus}"]`)?.focus();
     else if (activeElement?.id === "news-club-select") view.querySelector("#news-club-select")?.focus();
