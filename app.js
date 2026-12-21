@@ -2640,18 +2640,23 @@
       : step === "consent" ? "national"
       : step === "national" ? (state.onboarding.country ? "national" : "country")
       : "";
+    const clubs = state.onboarding.clubs || [];
+    const next = step === "national" ? "consent" : clubs.length && step !== "consent" ? "national" : "";
     const title = step === "national" ? L("Wähle deine Nationalmannschaft", "Choose your national team")
       : step === "competition" ? esc(state.onboarding.countryLabel || state.onboarding.country)
       : step === "team" ? esc(state.onboarding.leagueName || L("Wähle dein Team", "Choose your team"))
       : step === "consent" ? L("Eine letzte Sache", "One last thing")
       : L("Füge dein Lieblingsteam hinzu", "Add your favorite team");
     const hint = step === "consent" ? L("Bitte prüfe die Einwilligungen.", "Please check the consent.")
-      : step === "team" ? L("Wähle dein Team.", "Choose your team.")
+      : step === "team" ? L("Wähle ein oder mehrere Teams. Oben rechts geht es weiter.", "Choose one or more teams. Continue is at the top right.")
       : step === "competition" ? L("Wähle den Wettbewerb.", "Choose the competition.")
-      : step === "national" ? L("Wähle unten ein Team aus.", "Choose a team below.")
+      : step === "national" ? L("Optional. Du hast schon ein Lieblingsteam.", "Optional. You already have a favorite team.")
       : L("Suche nach dem Namen oder wähle ein Land.", "Search by name or choose a country.");
     view.innerHTML = `<article class="article account-gate">
-      ${back ? `<button type="button" class="text" data-onboard-step="${back}">${L("Zurück", "Back")}</button>` : ""}
+      <div class="onboard-bar">
+        ${back ? `<button type="button" class="text" data-onboard-step="${back}">${L("Zurück", "Back")}</button>` : "<span></span>"}
+        ${next ? `<button type="button" class="text onboard-next" data-onboard-step="${next}">${L("Weiter", "Continue")}</button>` : "<span></span>"}
+      </div>
       <h1>${title}</h1>
       <p class="muted">${hint}</p>
       ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
@@ -2670,8 +2675,9 @@
             return name === label || name.startsWith(label + " ") || name.startsWith(state.onboarding.country.toLowerCase());
           });
           const list = (teams.length ? teams : found).slice(0, 40);
+          const picked = new Set(state.onboarding.nations || []);
           body.innerHTML = search + onboardRows(list.map((team) =>
-            `<button type="button" data-onboard-save="national" data-team="${esc(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`));
+            `<button type="button" data-onboard-save="national" data-team="${esc(team.id)}" aria-pressed="${picked.has(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`));
           return;
         }
         const catalog = await competitionCatalog();
@@ -2699,8 +2705,9 @@
           seen.add(id);
           teams.push(row);
         }
+        const picked = new Set(state.onboarding.clubs || []);
         body.innerHTML = teams.length ? `<h2>${L("Teams", "Teams")}</h2>` + onboardRows(teams.map((row) =>
-          `<button type="button" data-onboard-save="club" data-team="${esc(providerId(row.id))}">${crest(row.logo, row.name)}<span>${esc(row.name)}</span></button>`))
+          `<button type="button" data-onboard-save="club" data-team="${esc(providerId(row.id))}" aria-pressed="${picked.has(providerId(row.id))}">${crest(row.logo, row.name)}<span>${esc(row.name)}</span></button>`))
           : `<p>${L("Für diesen Wettbewerb liegt keine Teamliste vor.", "No team list is available for this competition.")}</p><button type="button" class="text" data-onboard-step="competition">${L("Anderen Wettbewerb wählen", "Choose another competition")}</button>`;
       } else {
         const terms = uiLang === "en" ? "/en/agb/" : "/agb/";
@@ -3049,7 +3056,13 @@
       onboardSave.disabled = true;
       saveFavoriteId(id).then(() => {
         state.favoriteRequest = null;
-        setOnboarding({ ...state.onboarding, step: kind === "club" ? "national" : "consent", country: kind === "club" ? "" : state.onboarding.country });
+        if (kind === "club") {
+          const clubs = [...new Set([...(state.onboarding.clubs || []), id])];
+          setOnboarding({ ...state.onboarding, clubs });
+        } else {
+          const nations = [...new Set([...(state.onboarding.nations || []), id])];
+          setOnboarding({ ...state.onboarding, nations });
+        }
         return showAccount();
       }).catch((error) => {
         state.favoriteRequest = null;
@@ -3304,10 +3317,11 @@
       if (!slot || query.length < 2 || !state.onboarding) return;
       slot.innerHTML = `<p role="status">${L("Suche läuft.", "Searching.")}</p>`;
       const kind = state.onboarding.step === "national" ? "national" : "club";
+      const picked = new Set(kind === "national" ? state.onboarding.nations || [] : state.onboarding.clubs || []);
       teamResults(query).then((teams) => {
         if (!slot.isConnected) return;
         slot.innerHTML = teams.length ? onboardRows(teams.slice(0, 30).map((team) =>
-          `<button type="button" data-onboard-save="${kind}" data-team="${esc(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`))
+          `<button type="button" data-onboard-save="${kind}" data-team="${esc(team.id)}" aria-pressed="${picked.has(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`))
           : `<p>${L("Keine Mannschaft gefunden.", "No team found.")}</p>`;
       }).catch((error) => { if (slot.isConnected) slot.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`; });
       return;

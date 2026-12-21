@@ -1131,7 +1131,9 @@ footer a:hover { text-decoration: underline; }
   border-radius: 18px;
   background: var(--soft);
 }
-.goalavo .onboard-list { display: grid; margin: 8px 0 20px; }
+.goalavo .onboard-bar { display: flex; justify-content: space-between; align-items: center; min-height: 36px; }
+.goalavo .onboard-next { margin-left: auto; font-weight: 750; color: var(--green); }
+.goalavo .onboard-list button[aria-pressed="true"] { color: var(--green); }
 .goalavo .onboard-list button {
   display: flex;
   align-items: center;
