@@ -798,6 +798,9 @@ footer a:hover { text-decoration: underline; }
 .goalavo .settings-grid p, .goalavo .settings-status { margin: 0; color: var(--muted); font-size: 15px; }
 .goalavo .settings-status { margin-top: 12px; }
 .goalavo .page-section { width: min(100%, var(--content-width, 1120px)); margin-inline: auto; }
+.goalavo #ergebnisse { margin: 12px auto 64px; padding: 8px 16px 0; }
+.goalavo #ergebnisse h3 { margin: 28px 0 8px; font-size: 18px; }
+.goalavo #ergebnisse h3 small { margin-left: 6px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .goalavo .page-section h1 { margin: 0 0 16px; font-size: clamp(28px, 3vw, 40px); line-height: 1.12; letter-spacing: -0.035em; }
 .goalavo .page-section h2 { margin: 11px 0; font-size: 20px; }
 .goalavo .entity-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }

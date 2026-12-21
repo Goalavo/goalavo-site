@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the public HTML from the live match and news feeds."""
+"""Write the public result pages from the live match and news feeds."""
 import html
 import json
 import re
@@ -39,6 +39,7 @@ SITEMAP_BASE = [
     "https://goalavo.com/spiele/",
     "https://goalavo.com/news/",
     "https://goalavo.com/live/",
+    "https://goalavo.com/ergebnisse/",
     "https://goalavo.com/impressum/",
     "https://goalavo.com/datenschutz/",
     "https://goalavo.com/agb/",
@@ -60,26 +61,8 @@ def esc(value):
     return html.escape("" if value is None else str(value), quote=True)
 
 
-def place(value):
-    return "–" if value is None or value == "" else esc(value)
-
-
 def country_name(value):
     return COUNTRIES.get(value, (value or "").replace("-", " "))
-
-
-def status(match):
-    code = match.get("status") or ""
-    if code == "HT":
-        return "Halbzeit"
-    if code in {"1H", "2H", "ET", "BT", "P", "LIVE", "INT"}:
-        return f"{match.get('elapsed')}′" if match.get("elapsed") else "Live"
-    labels = {"FT": "Beendet", "AET": "nach Verlängerung", "PEN": "nach Elfmetern", "PST": "verlegt"}
-    if code in labels:
-        return labels[code]
-    if code in {"CANC", "ABD", "AWD"}:
-        return "abgesagt"
-    return ((match.get("kickoff") or "")[11:16] or "angesetzt")
 
 
 def matches_for(today):
@@ -95,7 +78,6 @@ def matches_for(today):
             if day != today and pair not in RANK:
                 continue
             seen.add(match.get("id"))
-            match["_day"] = day.isoformat()
             rows.append(match)
     return rows
 
@@ -121,54 +103,13 @@ def slug(article, used):
     return slug_value
 
 
-def scoreboard(today, rows):
-    groups = {}
-    for match in rows:
-        info = match.get("competitionInfo") or {}
-        key = (info.get("country") or "", info.get("name") or "Weitere Spiele")
-        groups.setdefault(key, []).append(match)
-    parts = [
-        '<section class="page-section" id="publisher">',
-        "<h1>Fußball heute</h1>",
-        f'<p>Spielstände vom {today.strftime("%d.%m.%Y")}. {len(rows)} Spiele mit Verein, Ergebnis und Wettbewerb.</p>',
-        '<div id="board">',
-    ]
-    for key in sorted(groups, key=lambda item: (RANK.get(item, 500), country_name(item[0]), item[1])):
-        parts.append('<section class="league">')
-        parts.append(f"<h2>{esc(key[1])} <small>{esc(country_name(key[0]))}</small></h2>")
-        for match in sorted(groups[key], key=lambda item: item.get("kickoff") or ""):
-            score = match.get("score") or [None, None]
-            href = "/spiel/?id=" + html.escape(str(match.get("id") or ""), quote=True) + "&datum=" + match["_day"]
-            parts.append(
-                f'<a class="fixture" href="{href}">'
-                f'<span class="fixture-time"><span class="status">{esc(status(match))}</span></span>'
-                '<span class="sides">'
-                f'<span class="side"><span class="fixture-team">{esc(match.get("home"))}</span><b>{place(score[0])}</b></span>'
-                f'<span class="side"><span class="fixture-team">{esc(match.get("away"))}</span><b>{place(score[1])}</b></span>'
-                "</span></a>"
-            )
-        parts.append("</section>")
-    parts += ["</div>", "<h2>Ergebnisse in Worten</h2>", '<article class="article">']
-    for match in rows:
-        score = match.get("score") or [None, None]
-        if score[0] in (None, "") or score[1] in (None, ""):
-            continue
-        info = match.get("competitionInfo") or {}
-        parts.append(
-            f"<p>{esc(match.get('home'))} gegen {esc(match.get('away'))} endete {esc(score[0])}:{esc(score[1])}. "
-            f"{esc(info.get('name') or 'Spiel')}, {esc(country_name(info.get('country') or ''))}. Stand: {esc(status(match))}.</p>"
-        )
-    parts += ["</article>"]
-    return parts
-
-
 def article_block(items):
     if not items:
         return []
     parts = ["<h2>Meldungen</h2>"]
     for item in items:
-        parts.append('<article class="article">')
-        parts.append(f'<h3><a href="/meldung/{esc(item["_slug"])}/">{esc(item.get("title"))}</a></h3>')
+        parts.append("<article class=\"article\">")
+        parts.append(f"<h3><a href=\"/meldung/{esc(item['_slug'])}/\">{esc(item.get('title'))}</a></h3>")
         for paragraph in str(item.get("body") or "").splitlines():
             if paragraph.strip():
                 parts.append(f"<p>{esc(paragraph.strip())}</p>")
@@ -177,7 +118,9 @@ def article_block(items):
 
 
 def article_page(item):
-    paragraphs = "".join(f"<p>{esc(line.strip())}</p>" for line in str(item.get("body") or "").splitlines() if line.strip())
+    paragraphs = "".join(
+        f"<p>{esc(line.strip())}</p>" for line in str(item.get("body") or "").splitlines() if line.strip()
+    )
     published = esc((item.get("publishedAt") or "")[:10])
     publisher = esc(item.get("publisher") or "Goalavo")
     title = esc(item.get("title"))
@@ -188,12 +131,12 @@ def article_page(item):
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} · Goalavo</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261221k">
+  <link rel="stylesheet" href="/styles.css?v=20261221l">
 </head>
 <body class="goalavo">
   <header class="top"><div class="bar"><a class="mark" href="/spiele/">Goal<span>avo</span></a></div></header>
   <main>
-    <article class="article">
+    <article class="article page-section">
       <p><a href="/news/">News</a></p>
       <h1>{title}</h1>
       <p class="muted">{publisher}{(" · " + published) if published else ""}</p>
@@ -206,8 +149,68 @@ def article_page(item):
 """
 
 
+def result_sections(rows):
+    groups = {}
+    for match in rows:
+        score = match.get("score") or [None, None]
+        if score[0] in (None, "") or score[1] in (None, ""):
+            continue
+        info = match.get("competitionInfo") or {}
+        key = (info.get("country") or "", info.get("name") or "Weitere Spiele")
+        groups.setdefault(key, []).append(match)
+    parts = []
+    for key in sorted(groups, key=lambda item: (RANK.get(item, 500), country_name(item[0]), item[1])):
+        parts.append(f"<h3>{esc(key[1])} <small>{esc(country_name(key[0]))}</small></h3>")
+        for match in sorted(groups[key], key=lambda item: item.get("kickoff") or ""):
+            score = match.get("score") or [None, None]
+            parts.append(
+                f"<p>{esc(match.get('home'))} gegen {esc(match.get('away'))} endete {esc(score[0])}:{esc(score[1])}.</p>"
+            )
+    return parts, sum(len(games) for games in groups.values())
+
+
+def results_markup(today, rows, items):
+    sections, finished = result_sections(rows)
+    parts = [
+        '<section class="page-section" id="ergebnisse">',
+        "<h2>Ergebnisse</h2>",
+        f"<p>{finished} beendete Spiele vom {today.strftime('%d.%m.%Y')}. "
+        f'<a href="/ergebnisse/">Alle Ergebnisse</a></p>',
+        *sections,
+        *article_block(items),
+        "</section>",
+        "",
+    ]
+    return "\n".join(parts)
+
+
+def results_page(markup):
+    return f"""<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergebnisse · Goalavo</title>
+  <meta name="description" content="Beendete Fußballspiele mit Ergebnis.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css?v=20261221l">
+</head>
+<body class="goalavo">
+  <header class="top"><div class="bar"><a class="mark" href="/spiele/">Goal<span>avo</span></a></div></header>
+  <main>
+    {markup}
+  </main>
+  <footer><p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/agb/">AGB</a></p></footer>
+</body>
+</html>
+"""
+
+
 def write_sitemap(urls):
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
     for url in urls:
         lines.append(f"  <url><loc>{html.escape(url)}</loc></url>")
     lines.append("</urlset>")
@@ -221,14 +224,20 @@ def main():
     used = set()
     for item in items:
         item["_slug"] = slug(item, used)
-    parts = scoreboard(today, rows) + article_block(items) + ["</section>", ""]
-    (ROOT / "_includes" / "publisher.html").write_text("\n".join(parts), encoding="utf-8")
-    folder = ROOT / "meldung"
-    if folder.exists():
-        shutil.rmtree(folder)
+    markup = results_markup(today, rows, items)
+    (ROOT / "_includes" / "results.html").write_text(markup, encoding="utf-8")
+    publisher = ROOT / "_includes" / "publisher.html"
+    if publisher.exists():
+        publisher.unlink()
+    folder = ROOT / "ergebnisse"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text(results_page(markup), encoding="utf-8")
+    stories = ROOT / "meldung"
+    if stories.exists():
+        shutil.rmtree(stories)
     urls = list(SITEMAP_BASE)
     for item in items:
-        target = folder / item["_slug"]
+        target = stories / item["_slug"]
         target.mkdir(parents=True)
         (target / "index.html").write_text(article_page(item), encoding="utf-8")
         urls.append(f"https://goalavo.com/meldung/{item['_slug']}/")

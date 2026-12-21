@@ -21,7 +21,7 @@ jobs:
         run: |
           git config user.name "Goalavo"
           git config user.email "goalavoofficial@gmail.com"
-          git add -A -- _includes/publisher.html sitemap.xml
+          git add -A -- _includes/results.html _includes/publisher.html sitemap.xml ergebnisse
           if [ -d meldung ] || git ls-files --error-unmatch meldung >/dev/null 2>&1; then
             git add -A -- meldung
           fi
