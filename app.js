@@ -2799,13 +2799,16 @@
         <h1>${L("Mein Profil", "My profile")}</h1>
         <p><strong>${esc(profile.displayName || L("Konto", "Account"))}</strong></p>
         <p>${esc(profile.email || "")}</p>
-        ${needsEmail ? `<form class="auth" id="email-verify">
-          <p>${L("Gib den achtstelligen Code aus der E-Mail ein. Er gilt 15 Minuten.", "Enter the eight-digit code from the email. It is valid for 15 minutes.")}</p>
-          ${verifyNote ? `<p class="${verifyFailed ? "banner" : "muted"}" role="${verifyFailed ? "alert" : "status"}">${esc(verifyNote)}</p>` : ""}
-          <input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="${L("Bestätigungscode", "Confirmation code")}" required>
-          <button class="primary" type="submit">${L("E-Mail bestätigen", "Confirm email")}</button>
-        </form>
-        <button type="button" class="text" id="email-verify-send">${L("Code erneut senden", "Send the code again")}</button>` : ""}
+        ${needsEmail ? `<section class="verify-box">
+          <h2>${L("E-Mail bestätigen", "Confirm email")}</h2>
+          <p>${L("Acht Ziffern aus der Mail an", "Eight digits from the email to")} ${esc(profile.email || "")}. ${L("Der Code gilt 15 Minuten.", "The code is valid for 15 minutes.")}</p>
+          <form id="email-verify" class="verify-form">
+            ${verifyNote ? `<p class="${verifyFailed ? "banner" : ""}" role="${verifyFailed ? "alert" : "status"}">${esc(verifyNote)}</p>` : ""}
+            <input class="verify-code" name="code" inputmode="numeric" autocomplete="one-time-code" minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="········" aria-label="${L("Bestätigungscode", "Confirmation code")}" required>
+            <button class="primary" type="submit">${L("E-Mail bestätigen", "Confirm email")}</button>
+          </form>
+          <button type="button" class="verify-resend" id="email-verify-send">${L("Code erneut senden", "Send the code again")}</button>
+        </section>` : ""}
         <p>${L("Tarif", "Plan")} ${esc(profile.plan || "free")}${credits ? ` · ${esc(credits.remaining)} ${L("von", "of")} ${esc(credits.monthly)} ${L("Credits übrig", "credits left")}` : ""}</p>
         <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
         ${isAdmin() ? `<p><a class="primary" data-route href="/admin/">Admin</a></p>` : ""}
