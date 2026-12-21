@@ -170,6 +170,7 @@
     overview: null,
     error: "",
     authMode: "login",
+    onboarding: null,
     asking: false,
     accountRequest: null,
     favoriteRequest: null,
@@ -2546,6 +2547,172 @@
     </section>`;
   }
 
+  function setOnboarding(value) {
+    state.onboarding = value;
+    try {
+      if (value) sessionStorage.setItem("goalavo-onboarding", JSON.stringify(value));
+      else sessionStorage.removeItem("goalavo-onboarding");
+    } catch { /* The steps still run in this page view. */ }
+  }
+  try {
+    if (initialSession) state.onboarding = JSON.parse(sessionStorage.getItem("goalavo-onboarding") || "null");
+  } catch { state.onboarding = null; }
+  const countryFlags = {
+    Germany: "🇩🇪", England: "🇬🇧", Spain: "🇪🇸", Italy: "🇮🇹", France: "🇫🇷", Netherlands: "🇳🇱",
+    Portugal: "🇵🇹", Turkey: "🇹🇷", Belgium: "🇧🇪", Austria: "🇦🇹", Switzerland: "🇨🇭", Scotland: "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+    Brazil: "🇧🇷", Argentina: "🇦🇷", Mexico: "🇲🇽", USA: "🇺🇸", "United-States": "🇺🇸", "Saudi-Arabia": "🇸🇦",
+    Japan: "🇯🇵", Poland: "🇵🇱", Greece: "🇬🇷", Croatia: "🇭🇷", World: "🌍", Europe: "🇪🇺", Egypt: "🇪🇬",
+    Albania: "🇦🇱", Algeria: "🇩🇿", Armenia: "🇦🇲", Azerbaijan: "🇦🇿", Australia: "🇦🇺", Bolivia: "🇧🇴",
+  };
+  function rememberProfile(profile) {
+    if (!profile?.id || !state.session) return;
+    state.session.profile = profile;
+    state.accountRequest = null;
+    try { localStorage.setItem("goalavo-session", JSON.stringify(state.session)); } catch { /* The next request loads it again. */ }
+  }
+  async function saveFavoriteId(id) {
+    const key = providerId(id);
+    if (!key || !state.session?.token) return;
+    const profile = await call("/v1/account/preferences", {
+      method: "PATCH",
+      body: JSON.stringify({ field: "favoriteClubs", id: "api-football:" + key, selected: true }),
+    }, state.session.token);
+    rememberProfile(profile);
+  }
+  function onboardRows(rows) {
+    return `<div class="onboard-list">${rows.join("")}</div>`;
+  }
+  function authProviders(emailStep) {
+    return `<div class="auth-providers">
+      <button type="button" data-auth-google aria-label="${L("Mit Google fortfahren", "Continue with Google")}"><svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3.1l5.7-5.7C34.2 6.1 29.4 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 12 24 12c3.1 0 5.8 1.2 8 3.1l5.7-5.7C34.2 6.1 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 10-2 13.6-5.2l-6.3-5.3C29.3 35.3 26.8 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-1.1 3.2-3.5 5.7-6.6 7.1l6.3 5.3C37.4 38.4 44 33 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg></button>
+      <button type="button" data-auth-go="${emailStep}" aria-label="${L("Mit E-Mail fortfahren", "Continue with email")}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></button>
+    </div>`;
+  }
+  function accountGate() {
+    const register = state.authMode === "register" || state.authMode === "email-register";
+    const email = state.authMode === "email-login" || state.authMode === "email-register";
+    const back = register ? "register" : "login";
+    if (!email) {
+      return `<article class="article account-gate">
+        <h1>${register ? L("Ich bin neu hier", "I'm new here") : L("Willkommen zurück", "Welcome back")}</h1>
+        <p>${register
+          ? L("Mit Google oder E-Mail ein Konto erstellen.", "Create an account with Google or email.")
+          : L("Mit Google oder E-Mail anmelden.", "Sign in with Google or email.")}</p>
+        ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
+        ${authProviders(register ? "email-register" : "email-login")}
+        <p>${register
+          ? L("Schon ein Konto?", "Already have an account?") + ` <button type="button" class="text" data-auth-go="login">${L("Anmelden", "Sign in")}</button>`
+          : L("Neu hier?", "New here?") + ` <button type="button" class="text" data-auth-go="register">${L("Konto erstellen", "Create an account")}</button>`}</p>
+      </article>`;
+    }
+    return `<article class="article account-gate">
+      <button type="button" class="text" data-auth-go="${back}">${L("Zurück", "Back")}</button>
+      <h1>${register ? L("Konto erstellen", "Create account") : L("Anmelden", "Sign in")}</h1>
+      <p class="muted">${L("Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.", "One account works in the app and here. The password needs at least 12 characters.")}</p>
+      ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
+      ${register ? `<form class="auth" id="auth-register">
+          <input name="displayName" placeholder="${L("Name", "Name")}" autocomplete="nickname" maxlength="60" required>
+          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
+          <input name="password" type="password" placeholder="${L("Passwort, mindestens 12 Zeichen", "Password, at least 12 characters")}" autocomplete="new-password" required minlength="12">
+          <button class="primary" type="submit">${L("Registrieren", "Create account")}</button>
+        </form>` : `<form class="auth" id="auth-login">
+          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
+          <input name="password" type="password" placeholder="${L("Passwort", "Password")}" autocomplete="current-password" required minlength="12">
+          <button class="primary" type="submit">${L("Anmelden", "Sign in")}</button>
+        </form>`}
+    </article>`;
+  }
+  async function teamResults(query) {
+    const { data } = await call("/v1/live/search?type=team&query=" + encodeURIComponent(query), {}, null);
+    const rows = Array.isArray(data) ? data : [];
+    const seen = new Set();
+    return rows.flatMap((entry) => {
+      const id = providerId(entry.id);
+      if (!id || !entry.name || seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, name: entry.name, image: httpsUrl(entry.image)?.href || "", country: entry.country || "" }];
+    });
+  }
+  async function renderOnboarding(revision) {
+    const step = state.onboarding?.step || "country";
+    const back = step === "competition" ? "country"
+      : step === "team" ? "competition"
+      : step === "consent" ? "national"
+      : step === "national" ? (state.onboarding.country ? "national" : "country")
+      : "";
+    const title = step === "national" ? L("Wähle deine Nationalmannschaft", "Choose your national team")
+      : step === "competition" ? esc(state.onboarding.countryLabel || state.onboarding.country)
+      : step === "team" ? esc(state.onboarding.leagueName || L("Wähle dein Team", "Choose your team"))
+      : step === "consent" ? L("Eine letzte Sache", "One last thing")
+      : L("Füge dein Lieblingsteam hinzu", "Add your favorite team");
+    const hint = step === "consent" ? L("Bitte prüfe die Einwilligungen.", "Please check the consent.")
+      : step === "team" ? L("Wähle dein Team.", "Choose your team.")
+      : step === "competition" ? L("Wähle den Wettbewerb.", "Choose the competition.")
+      : step === "national" ? L("Wähle unten ein Team aus.", "Choose a team below.")
+      : L("Suche nach dem Namen oder wähle ein Land.", "Search by name or choose a country.");
+    view.innerHTML = `<article class="article account-gate">
+      ${back ? `<button type="button" class="text" data-onboard-step="${back}">${L("Zurück", "Back")}</button>` : ""}
+      <h1>${title}</h1>
+      <p class="muted">${hint}</p>
+      ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
+      <div id="onboard-body"><p role="status">${L("Wird geladen.", "Loading.")}</p></div>
+    </article>`;
+    const body = view.querySelector("#onboard-body");
+    try {
+      if (step === "country" || step === "national") {
+        const search = `<form class="auth" id="onboard-search"><input name="q" type="search" minlength="2" placeholder="${L("Suche nach Teams", "Search for teams")}" autocomplete="off"></form><div id="onboard-results"></div>`;
+        if (step === "national" && state.onboarding.country) {
+          const found = await teamResults(state.onboarding.country);
+          if (!activeView(revision)) return;
+          const label = countryLabel(state.onboarding.country).toLowerCase();
+          const teams = found.filter((team) => {
+            const name = team.name.toLowerCase();
+            return name === label || name.startsWith(label + " ") || name.startsWith(state.onboarding.country.toLowerCase());
+          });
+          const list = (teams.length ? teams : found).slice(0, 40);
+          body.innerHTML = search + onboardRows(list.map((team) =>
+            `<button type="button" data-onboard-save="national" data-team="${esc(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`));
+          return;
+        }
+        const catalog = await competitionCatalog();
+        if (!activeView(revision)) return;
+        const countries = [...new Set(catalog.map((entry) => entry.country).filter((name) => name && name !== "World" && name !== "Europe"))];
+        countries.sort((a, b) => countryLabel(a).localeCompare(countryLabel(b), uiLang === "en" ? "en" : "de"));
+        body.innerHTML = search + `<h2>${L("Länder", "Countries")}</h2>` + onboardRows(countries.map((name) =>
+          `<button type="button" data-onboard-${step === "national" ? "nation" : "country"}="${esc(name)}"><span class="flag-emoji" aria-hidden="true">${countryFlags[name] || "🏳️"}</span><span>${esc(countryLabel(name))}</span></button>`));
+      } else if (step === "competition") {
+        const catalog = await competitionCatalog();
+        if (!activeView(revision)) return;
+        const leagues = catalog.filter((entry) => entry.country === state.onboarding.country && entry.name);
+        body.innerHTML = `<h2>${L("Wettbewerbe", "Competitions")}</h2>` + onboardRows(leagues.map((entry) =>
+          `<button type="button" data-onboard-league="${esc(leagueId(entry.id))}" data-league-name="${esc(entry.name)}">${crest(httpsUrl(entry.image)?.href, entry.name)}<span>${esc(entry.name)}</span></button>`));
+      } else if (step === "team") {
+        const year = new Date().getMonth() < 6 ? new Date().getFullYear() - 1 : new Date().getFullYear();
+        let groups = await competitionStandings(state.onboarding.league, year).catch(() => []);
+        if (!groups.length) groups = await competitionStandings(state.onboarding.league, year - 1).catch(() => []);
+        if (!activeView(revision)) return;
+        const teams = [];
+        const seen = new Set();
+        for (const group of groups) for (const row of group) {
+          const id = providerId(row.id);
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          teams.push(row);
+        }
+        body.innerHTML = teams.length ? `<h2>${L("Teams", "Teams")}</h2>` + onboardRows(teams.map((row) =>
+          `<button type="button" data-onboard-save="club" data-team="${esc(providerId(row.id))}">${crest(row.logo, row.name)}<span>${esc(row.name)}</span></button>`))
+          : `<p>${L("Für diesen Wettbewerb liegt keine Teamliste vor.", "No team list is available for this competition.")}</p><button type="button" class="text" data-onboard-step="competition">${L("Anderen Wettbewerb wählen", "Choose another competition")}</button>`;
+      } else {
+        const terms = uiLang === "en" ? "/en/agb/" : "/agb/";
+        const privacy = uiLang === "en" ? "/en/datenschutz/" : "/datenschutz/";
+        body.innerHTML = `<label class="consent-row"><input type="checkbox" id="consent-terms"> <span>${L("Ich akzeptiere die", "I accept the")} <a href="${terms}">${L("AGB", "terms")}</a> ${L("und habe die", "and I have read the")} <a href="${privacy}">${L("Datenschutzerklärung", "privacy notice")}</a> ${L("gelesen.", ".")}</span></label>
+          <label class="consent-row"><input type="checkbox" id="consent-marketing"> <span>${L("Ich stimme zu, dass meine E-Mail-Adresse für Hinweise zu Goalavo genutzt werden darf.", "I agree that my email address may be used for news about Goalavo.")}</span></label>
+          <button class="primary" type="button" id="consent-confirm" disabled>${L("Bestätigen", "Confirm")}</button>`;
+      }
+    } catch (error) {
+      if (activeView(revision) && body) body.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`;
+    }
+  }
   async function showAccount() {
     const revision = ++viewRevision;
     state.match = null;
@@ -2556,6 +2723,7 @@
       await loadAccount();
       if (!activeView(revision)) return;
     }
+    if (state.session && state.onboarding) return renderOnboarding(revision);
     const profile = state.session?.profile;
     const credits = state.overview?.credits;
     view.innerHTML = profile ? `<article class="article">
@@ -2566,24 +2734,7 @@
         <p><a class="source-link" data-route href="/tarife/">${L("Tarife und Credits", "Plans and credits")}</a></p>
         ${isAdmin() ? `<p><a class="primary" data-route href="/admin/">Admin</a></p>` : ""}
         <button class="primary" type="button" id="logout">${L("Abmelden", "Sign out")}</button>
-      </article>` : `<article class="article"><h1>${L("Konto", "Account")}</h1>
-        <p class="muted">${L("Ein Konto gilt in der App und hier. Das Passwort hat mindestens 12 Zeichen.", "One account works in the app and here. The password needs at least 12 characters.")}</p>
-        ${state.error ? `<p class="banner">${esc(state.error)}</p>` : ""}
-        <div class="auth-tabs" role="tablist">
-          <button type="button" role="tab" data-auth-mode="login" aria-selected="${state.authMode === "register" ? "false" : "true"}">${L("Anmelden", "Sign in")}</button>
-          <button type="button" role="tab" data-auth-mode="register" aria-selected="${state.authMode === "register" ? "true" : "false"}">${L("Registrieren", "Create account")}</button>
-        </div>
-        <form class="auth" id="auth-login" ${state.authMode === "register" ? "hidden" : ""}>
-          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
-          <input name="password" type="password" placeholder="${L("Passwort", "Password")}" autocomplete="current-password" required minlength="12">
-          <button class="primary" type="submit">${L("Anmelden", "Sign in")}</button>
-        </form>
-        <form class="auth" id="auth-register" ${state.authMode === "register" ? "" : "hidden"}>
-          <input name="displayName" placeholder="${L("Name", "Name")}" autocomplete="nickname" maxlength="60" required>
-          <input name="email" type="email" placeholder="${L("E-Mail", "Email")}" autocomplete="username" required>
-          <input name="password" type="password" placeholder="${L("Passwort, mindestens 12 Zeichen", "Password, at least 12 characters")}" autocomplete="new-password" required minlength="12">
-          <button class="primary" type="submit">${L("Registrieren", "Create account")}</button>
-        </form></article>`;
+      </article>` : accountGate();
   }
 
   function settingSelect(key, label) {
@@ -2849,16 +3000,72 @@
       setSiteLanguage(langButton.getAttribute("data-ui-lang") === "de" ? "de" : "en");
       return;
     }
-    const authTab = target.closest("[data-auth-mode]");
-    if (authTab && view.contains(authTab)) {
-      state.authMode = authTab.getAttribute("data-auth-mode") === "register" ? "register" : "login";
+    const authGo = target.closest("[data-auth-go]");
+    if (authGo && view.contains(authGo)) {
+      state.authMode = authGo.getAttribute("data-auth-go") || "login";
       state.error = "";
-      view.querySelector(".banner")?.remove();
-      for (const form of view.querySelectorAll("form.auth")) form.hidden = form.id !== "auth-" + state.authMode;
-      for (const button of view.querySelectorAll("[data-auth-mode]")) {
-        button.setAttribute("aria-selected", button.getAttribute("data-auth-mode") === state.authMode ? "true" : "false");
-      }
+      return showAccount();
+    }
+    if (target.closest("[data-auth-google]")) {
+      state.error = L("Mit Google geht die Anmeldung bisher nur in der Android-App. Auf der Website fehlt der Google-Schlüssel. Bitte E-Mail nutzen.", "Google sign-in works in the Android app so far. The website does not have the Google key yet. Use email.");
+      return showAccount();
+    }
+    const onboardStep = target.closest("[data-onboard-step]");
+    if (onboardStep && state.onboarding) {
+      const next = onboardStep.getAttribute("data-onboard-step");
+      const patch = { ...state.onboarding, step: next };
+      if (next === "national") patch.country = "";
+      setOnboarding(patch);
+      state.error = "";
+      return showAccount();
+    }
+    const onboardCountry = target.closest("[data-onboard-country]");
+    if (onboardCountry && state.onboarding) {
+      const country = onboardCountry.getAttribute("data-onboard-country");
+      setOnboarding({ ...state.onboarding, step: "competition", country, countryLabel: countryLabel(country) });
+      return showAccount();
+    }
+    const onboardNation = target.closest("[data-onboard-nation]");
+    if (onboardNation && state.onboarding) {
+      const country = onboardNation.getAttribute("data-onboard-nation");
+      setOnboarding({ ...state.onboarding, step: "national", country, countryLabel: countryLabel(country) });
+      return showAccount();
+    }
+    const onboardLeague = target.closest("[data-onboard-league]");
+    if (onboardLeague && state.onboarding) {
+      setOnboarding({
+        ...state.onboarding,
+        step: "team",
+        league: onboardLeague.getAttribute("data-onboard-league"),
+        leagueName: onboardLeague.getAttribute("data-league-name") || "",
+      });
+      return showAccount();
+    }
+    const onboardSave = target.closest("[data-onboard-save]");
+    if (onboardSave && state.onboarding && !state.favoriteRequest) {
+      const id = onboardSave.getAttribute("data-team");
+      const kind = onboardSave.getAttribute("data-onboard-save");
+      state.favoriteRequest = true;
+      onboardSave.disabled = true;
+      saveFavoriteId(id).then(() => {
+        state.favoriteRequest = null;
+        setOnboarding({ ...state.onboarding, step: kind === "club" ? "national" : "consent", country: kind === "club" ? "" : state.onboarding.country });
+        return showAccount();
+      }).catch((error) => {
+        state.favoriteRequest = null;
+        state.error = error.message;
+        return showAccount();
+      });
       return;
+    }
+    if (target.id === "consent-confirm" && state.onboarding) {
+      const marketing = Boolean(view.querySelector("#consent-marketing")?.checked);
+      const token = state.session?.token;
+      const done = () => { setOnboarding(null); state.error = ""; return showAccount(); };
+      if (!marketing || !token) return done();
+      return call("/v1/account/consents", { method: "PATCH", body: JSON.stringify({ field: "marketing", enabled: true }) }, token)
+        .then((profile) => { rememberProfile(profile); return done(); })
+        .catch((error) => { state.error = error.message; return showAccount(); });
     }
     if (target.closest("[data-retry-absences]") && state.match) return fillAbsences(state.match);
     const link = target.closest("a[data-route]");
@@ -2997,6 +3204,8 @@
       state.error = "";
       state.chat = [];
       state.chatError = "";
+      setOnboarding(null);
+      state.authMode = "login";
       return showAccount();
     }
   }, { signal });
@@ -3057,6 +3266,11 @@
       return navigate("tabelle", { liga: event.target.dataset.competition, saison: event.target.value, ansicht: panel === "tabelle" ? "" : panel });
     }
     const setting = event.target.dataset?.setting;
+    if (event.target.id === "consent-terms") {
+      const button = view.querySelector("#consent-confirm");
+      if (button) button.disabled = !event.target.checked;
+      return;
+    }
     if (event.target.id === "ui-language") {
       setSiteLanguage(event.target.value === "de" ? "de" : "en");
       return;
@@ -3083,6 +3297,21 @@
     event.target.form?.requestSubmit();
   }, { signal });
   document.addEventListener("submit", async (event) => {
+    if (event.target.id === "onboard-search") {
+      event.preventDefault();
+      const query = String(new FormData(event.target).get("q") || "").trim();
+      const slot = view.querySelector("#onboard-results");
+      if (!slot || query.length < 2 || !state.onboarding) return;
+      slot.innerHTML = `<p role="status">${L("Suche läuft.", "Searching.")}</p>`;
+      const kind = state.onboarding.step === "national" ? "national" : "club";
+      teamResults(query).then((teams) => {
+        if (!slot.isConnected) return;
+        slot.innerHTML = teams.length ? onboardRows(teams.slice(0, 30).map((team) =>
+          `<button type="button" data-onboard-save="${kind}" data-team="${esc(team.id)}">${crest(team.image, team.name)}<span>${esc(team.name)}</span></button>`))
+          : `<p>${L("Keine Mannschaft gefunden.", "No team found.")}</p>`;
+      }).catch((error) => { if (slot.isConnected) slot.innerHTML = `<p class="banner" role="alert">${esc(error.message)}</p>`; });
+      return;
+    }
     if (event.target.id === "global-search") {
       event.preventDefault();
       const query = String(new FormData(event.target).get("q") || "").trim();
@@ -3126,7 +3355,7 @@
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.target));
       const mode = event.target.id === "auth-register" ? "register" : "login";
-      state.authMode = mode;
+      state.authMode = mode === "register" ? "email-register" : "email-login";
       if (mode === "register" && !String(data.displayName || "").trim()) {
         state.error = L("Zum Registrieren fehlt noch der Name.", "A name is still missing to register.");
         return showAccount();
@@ -3141,6 +3370,8 @@
         saveSession({ token: result.token, profile: result.profile });
         if (activeView(revision)) {
           state.error = "";
+          if (mode === "register") setOnboarding({ step: "country" });
+          else setOnboarding(null);
           if (new URLSearchParams(location.search).get("weiter") === "tarife") return navigate("tarife");
           await showAccount();
         }

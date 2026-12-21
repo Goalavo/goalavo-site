@@ -1118,7 +1118,36 @@ footer a:hover { text-decoration: underline; }
   background: var(--paper);
 }
 .goalavo .composer .primary { min-width: 106px; }
-.goalavo .auth-tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+.goalavo .account-gate { max-width: 460px; margin-inline: auto; }
+.goalavo .account-gate h1 { text-align: center; }
+.goalavo .account-gate > p { text-align: center; }
+.goalavo .auth-providers { display: flex; justify-content: center; gap: 14px; margin: 22px 0; }
+.goalavo .auth-providers button {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--soft);
+}
+.goalavo .onboard-list { display: grid; margin: 8px 0 20px; }
+.goalavo .onboard-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  font-weight: 650;
+}
+.goalavo .flag-emoji { width: 28px; text-align: center; font-size: 22px; }
+.goalavo .consent-row { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; text-align: left; }
+.goalavo .consent-row input { width: 18px; height: 18px; margin-top: 4px; }
 .goalavo .auth-tabs button {
   min-height: 40px;
   padding: 0 16px;
