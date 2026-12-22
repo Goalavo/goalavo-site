@@ -242,7 +242,7 @@ def main():
         (target / "index.html").write_text(article_page(item), encoding="utf-8")
         urls.append(f"https://goalavo.com/meldung/{item['_slug']}/")
     write_sitemap(urls)
-    print(f"{len(rows)} matches, {len(items)} articles, {datetime.now(UTC).isoformat()}")
+    print(f"{len(rows)} matches, {len(items)} articles")
 
 
 if __name__ == "__main__":
