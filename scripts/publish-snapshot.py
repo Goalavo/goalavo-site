@@ -4,6 +4,8 @@ import html
 import json
 import re
 import shutil
+import time
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -53,8 +55,22 @@ SITEMAP_BASE = [
 
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "GoalavoSnapshot/1.0"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)
+    last = None
+    for delay in (0, 15, 20, 30):
+        if delay:
+            time.sleep(delay)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            last = error
+            if error.code not in {429, 500, 502, 503, 504}:
+                raise
+            print(f"{error.code} from the feed, trying again", flush=True)
+        except (urllib.error.URLError, TimeoutError) as error:
+            last = error
+            print(f"The feed did not answer, trying again", flush=True)
+    raise last
 
 
 def esc(value):
@@ -83,11 +99,14 @@ def matches_for(today):
 
 
 def news_items():
-    for language in ("de", "en"):
-        payload = fetch(f"{API}/v1/news?language={language}")
-        items = [item for item in (payload.get("data") or []) if item.get("title") and item.get("body")]
-        if items:
-            return items
+    try:
+        for language in ("de", "en"):
+            payload = fetch(f"{API}/v1/news?language={language}")
+            items = [item for item in (payload.get("data") or []) if item.get("title") and item.get("body")]
+            if items:
+                return items
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"News feed unavailable ({error}). Publishing scores only.")
     return []
 
 
@@ -219,7 +238,11 @@ def write_sitemap(urls):
 
 def main():
     today = date.today()
-    rows = matches_for(today)
+    try:
+        rows = matches_for(today)
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"Match feed unavailable ({error}). Leaving the published pages unchanged.")
+        return
     items = news_items()
     used = set()
     for item in items:
