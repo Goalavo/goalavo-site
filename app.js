@@ -3531,7 +3531,7 @@
     finally {
       if (refreshingRevision === revision) refreshingRevision = -1;
     }
-  }, 60000);
+  }, 30000);
 
   applyAppearance();
   void showRoute();
