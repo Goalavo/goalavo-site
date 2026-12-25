@@ -761,6 +761,11 @@
       <aside class="board-ad" id="board-ad" hidden></aside>`;
     renderBoardAd();
     renderBoard();
+    const strip = view.querySelector(".days .strip");
+    const current = strip?.querySelector("[aria-current='page']");
+    if (strip && current) requestAnimationFrame(() => {
+      strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+    });
   }
 
   function matchesCached(tab, date) {
