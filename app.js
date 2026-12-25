@@ -779,7 +779,7 @@
     const today = new Date();
     const days = tab === "live" ? [shift(today, -1), today] : [date];
     if (refresh) for (const day of days) state.cache.delete(dayKey(day));
-    const games = await Promise.all(days.map(loadDay));
+    const games = await Promise.all(days.map(day => loadDay(day).catch(() => [])));
     return [...new Map(games.flat().map((match) => [match.id, match])).values()];
   }
   async function showMatches() {

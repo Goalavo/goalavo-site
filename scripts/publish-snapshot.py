@@ -84,8 +84,14 @@ def country_name(value):
 def matches_for(today):
     seen = set()
     rows = []
+    failed = 0
     for day in (today, today - timedelta(days=1)):
-        payload = fetch(f"{API}/v1/live/matches?date={day.isoformat()}&catalog=with-cups")
+        try:
+            payload = fetch(f"{API}/v1/live/matches?date={day.isoformat()}&catalog=with-cups")
+        except (urllib.error.URLError, TimeoutError) as error:
+            failed += 1
+            print(f"Match feed for {day.isoformat()} unavailable ({error}).", flush=True)
+            continue
         for match in payload.get("data") or []:
             if match.get("id") in seen:
                 continue
@@ -95,6 +101,8 @@ def matches_for(today):
                 continue
             seen.add(match.get("id"))
             rows.append(match)
+    if failed == 2:
+        raise urllib.error.URLError("match feed unavailable")
     return rows
 
 
